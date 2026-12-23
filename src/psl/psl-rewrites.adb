@@ -1,4 +1,3 @@
-with Types; use Types;
 with PSL.Types; use PSL.Types;
 with PSL.Errors; use PSL.Errors;
 with PSL.CSE; use PSL.CSE;
@@ -62,8 +61,38 @@ package body PSL.Rewrites is
       return Res;
    end Build_Binary;
 
+   --  Return True iff N, which has been rewritten, is [*0].
+   function Is_Empty (N : Node) return Boolean
+   is
+      Decl : Node;
+      Lo : Node;
+   begin
+      case Get_Kind (N) is
+         when N_Star_Repeat_Seq =>
+            Lo := Get_Low_Bound (N);
+            return Lo /= Null_Node
+              and then Get_Kind (Lo) = N_Number
+              and then Get_Value (Lo) = 0
+              and then Get_High_Bound (N) = Null_Node;
+         when N_Sequence_Instance =>
+            --  Instances of declarations with parameters are expanded.
+            Decl := Get_Declaration (N);
+            return Get_Parameter_List (Decl) = Null_Node
+              and then Is_Empty (Get_Sequence (Decl));
+         when others =>
+            return False;
+      end case;
+   end Is_Empty;
+
    function Build_Concat (L, R : Node) return Node is
    begin
+      --  [*0];r  -->  r
+      --  r;[*0]  -->  r
+      if Is_Empty (L) then
+         return R;
+      elsif Is_Empty (R) then
+         return L;
+      end if;
       return Build_Binary (N_Concat_SERE, L, R);
    end Build_Concat;
 
@@ -266,26 +295,300 @@ package body PSL.Rewrites is
    end Rewrite_And_Seq;
    pragma Unreferenced (Rewrite_And_Seq);
 
-   procedure Rewrite_Instance (N : Node)
+   --  Identifier being replaced by Copy_Unanalyzed.
+   Replaced_Id : Name_Id := Null_Identifier;
+
+   --  Set by Need_Elaboration.
+   In_Check_Elab : Boolean := False;
+   Elab_Found : Boolean;
+
+   procedure Copy_Subst_Range
+     (Res : Node; N : Node; Copy_HDL : Copy_HDL_Acc);
+
+   --  Return a copy of N, a tree not yet rewritten, in which the parameters
+   --  are replaced by their current actual.  Everything that can be modified
+   --  by the rewrite is copied, as a declaration can be instantiated several
+   --  times and a parameter can be referenced several times.
+   function Copy_Subst (N : Node; Copy_HDL : Copy_HDL_Acc) return Node
    is
-      Assoc : Node := Get_Association_Chain (N);
+      Res : Node;
    begin
+      if N = Null_Node then
+         return Null_Node;
+      end if;
+
+      case Get_Kind (N) is
+         when N_Const_Parameter
+           | N_Boolean_Parameter
+           | N_Sequence_Parameter
+           | N_Property_Parameter =>
+            if In_Check_Elab then
+               --  No actual.
+               return N;
+            end if;
+            Res := Get_Actual (N);
+            pragma Assert (Res /= Null_Node);
+            --  Copy the actual.  There are no parameters in it, as they were
+            --  replaced when the enclosing declaration was expanded.
+            return Copy_Subst (Res, Copy_HDL);
+
+         when N_HDL_Expr
+           | N_HDL_Bool =>
+            return Copy_HDL.all (N);
+
+         when N_True
+           | N_False
+           | N_EOS
+           | N_Number
+           | N_Inf
+           | N_Name =>
+            --  Never modified, possibly hashed.
+            return N;
+
+         when N_Sequence_Instance
+           | N_Endpoint_Instance
+           | N_Property_Instance =>
+            if In_Check_Elab and then Get_Elab_Flag (Get_Declaration (N)) then
+               Elab_Found := True;
+            end if;
+            Res := Create_Node (Get_Kind (N));
+            Copy_Location (Res, N);
+            Set_Declaration (Res, Get_Declaration (N));
+            declare
+               Assoc, Last, El : Node;
+            begin
+               Last := Null_Node;
+               Assoc := Get_Association_Chain (N);
+               while Assoc /= Null_Node loop
+                  El := Create_Node (N_Actual);
+                  Copy_Location (El, Assoc);
+                  Set_Formal (El, Get_Formal (Assoc));
+                  Set_Actual (El, Copy_Subst (Get_Actual (Assoc), Copy_HDL));
+                  if Last = Null_Node then
+                     Set_Association_Chain (Res, El);
+                  else
+                     Set_Chain (Last, El);
+                  end if;
+                  Last := El;
+                  Assoc := Get_Chain (Assoc);
+               end loop;
+            end;
+            return Res;
+
+         when others =>
+            null;
+      end case;
+
+      Res := Create_Node (Get_Kind (N));
+      Copy_Location (Res, N);
+
+      case Get_Kind (N) is
+         when N_Forall =>
+            if Get_Identifier (N) = Replaced_Id then
+               Error_Msg_Sem
+                 ("forall identifier is already used by an outer forall", N);
+            end if;
+            Set_Identifier (Res, Get_Identifier (N));
+            Set_Property (Res, Copy_Subst (Get_Property (N), Copy_HDL));
+            declare
+               Assoc, Last, El : Node;
+            begin
+               Last := Null_Node;
+               Assoc := Get_Association_Chain (N);
+               while Assoc /= Null_Node loop
+                  El := Create_Node (N_Actual);
+                  Copy_Location (El, Assoc);
+                  Set_Actual (El, Copy_Subst (Get_Actual (Assoc), Copy_HDL));
+                  if Last = Null_Node then
+                     Set_Association_Chain (Res, El);
+                  else
+                     Set_Chain (Last, El);
+                  end if;
+                  Last := El;
+                  Assoc := Get_Chain (Assoc);
+               end loop;
+            end;
+         when N_Value_Range =>
+            Set_Low_Bound (Res, Copy_Subst (Get_Low_Bound (N), Copy_HDL));
+            Set_High_Bound (Res, Copy_Subst (Get_High_Bound (N), Copy_HDL));
+         when N_Always
+           | N_Never
+           | N_Eventually
+           | N_Strong
+           | N_Paren_Prop =>
+            Set_Property (Res, Copy_Subst (Get_Property (N), Copy_HDL));
+         when N_Clock_Event
+           | N_Abort
+           | N_Async_Abort
+           | N_Sync_Abort =>
+            Set_Boolean (Res, Copy_Subst (Get_Boolean (N), Copy_HDL));
+            Set_Property (Res, Copy_Subst (Get_Property (N), Copy_HDL));
+         when N_Imp_Seq
+           | N_Overlap_Imp_Seq =>
+            Set_Sequence (Res, Copy_Subst (Get_Sequence (N), Copy_HDL));
+            Set_Property (Res, Copy_Subst (Get_Property (N), Copy_HDL));
+         when N_Next =>
+            Set_Strong_Flag (Res, Get_Strong_Flag (N));
+            Set_Number (Res, Copy_Subst (Get_Number (N), Copy_HDL));
+            Set_Property (Res, Copy_Subst (Get_Property (N), Copy_HDL));
+         when N_Next_Event =>
+            Set_Strong_Flag (Res, Get_Strong_Flag (N));
+            Set_Number (Res, Copy_Subst (Get_Number (N), Copy_HDL));
+            Set_Boolean (Res, Copy_Subst (Get_Boolean (N), Copy_HDL));
+            Set_Property (Res, Copy_Subst (Get_Property (N), Copy_HDL));
+         when N_Next_A
+           | N_Next_E =>
+            Set_Strong_Flag (Res, Get_Strong_Flag (N));
+            Copy_Subst_Range (Res, N, Copy_HDL);
+            Set_Property (Res, Copy_Subst (Get_Property (N), Copy_HDL));
+         when N_Next_Event_A
+           | N_Next_Event_E =>
+            Set_Strong_Flag (Res, Get_Strong_Flag (N));
+            Copy_Subst_Range (Res, N, Copy_HDL);
+            Set_Boolean (Res, Copy_Subst (Get_Boolean (N), Copy_HDL));
+            Set_Property (Res, Copy_Subst (Get_Property (N), Copy_HDL));
+         when N_Until
+           | N_Before =>
+            Set_Strong_Flag (Res, Get_Strong_Flag (N));
+            Set_Inclusive_Flag (Res, Get_Inclusive_Flag (N));
+            Set_Left (Res, Copy_Subst (Get_Left (N), Copy_HDL));
+            Set_Right (Res, Copy_Subst (Get_Right (N), Copy_HDL));
+         when N_Log_Imp_Prop
+           | N_Log_Equiv_Prop
+           | N_Or_Prop
+           | N_And_Prop
+           | N_Concat_SERE
+           | N_Fusion_SERE
+           | N_Within_SERE
+           | N_Match_And_Seq
+           | N_And_Seq
+           | N_Or_Seq
+           | N_And_Bool
+           | N_Or_Bool
+           | N_Imp_Bool
+           | N_Equiv_Bool =>
+            Set_Left (Res, Copy_Subst (Get_Left (N), Copy_HDL));
+            Set_Right (Res, Copy_Subst (Get_Right (N), Copy_HDL));
+         when N_Braced_SERE =>
+            Set_SERE (Res, Copy_Subst (Get_SERE (N), Copy_HDL));
+         when N_Clocked_SERE =>
+            Set_SERE (Res, Copy_Subst (Get_SERE (N), Copy_HDL));
+            Set_Boolean (Res, Copy_Subst (Get_Boolean (N), Copy_HDL));
+         when N_Star_Repeat_Seq =>
+            Copy_Subst_Range (Res, N, Copy_HDL);
+            Set_Sequence (Res, Copy_Subst (Get_Sequence (N), Copy_HDL));
+         when N_Plus_Repeat_Seq =>
+            Set_Sequence (Res, Copy_Subst (Get_Sequence (N), Copy_HDL));
+         when N_Goto_Repeat_Seq
+           | N_Equal_Repeat_Seq =>
+            Copy_Subst_Range (Res, N, Copy_HDL);
+            Set_Boolean (Res, Copy_Subst (Get_Boolean (N), Copy_HDL));
+         when N_Not_Bool
+           | N_Paren_Bool =>
+            Set_Boolean (Res, Copy_Subst (Get_Boolean (N), Copy_HDL));
+         when others =>
+            Error_Kind ("copy_subst", N);
+      end case;
+      return Res;
+   end Copy_Subst;
+
+   procedure Copy_Subst_Range
+     (Res : Node; N : Node; Copy_HDL : Copy_HDL_Acc)
+   is
+      Lo : constant Node := Copy_Subst (Get_Low_Bound (N), Copy_HDL);
+      Hi : Node := Copy_Subst (Get_High_Bound (N), Copy_HDL);
+   begin
+      --  Could not be checked by the parser if the bounds are parameters.
+      if Lo /= Null_Node
+        and then Hi /= Null_Node
+        and then Get_Kind (Lo) = N_Number
+        and then Get_Kind (Hi) = N_Number
+        and then Get_Value (Lo) > Get_Value (Hi)
+      then
+         Error_Msg_Sem
+           ("low bound of range must be lower than high bound", N);
+         Hi := Lo;
+      end if;
+      Set_Low_Bound (Res, Lo);
+      Set_High_Bound (Res, Hi);
+   end Copy_Subst_Range;
+
+   --  Return a copy of the property or of the sequence declared by the
+   --  declaration of instance N, with the actuals of N.
+   --  The declaration must need an expansion, and must not be rewritten.
+   function Expand_Instance (N : Node) return Node
+   is
+      Decl : constant Node := Get_Declaration (N);
+      Assoc : Node;
+      Res : Node;
+   begin
+      --  Instances within the declaration are only copied, so there is no
+      --  recursion and the actuals of a declaration are never overwritten.
+      Assoc := Get_Association_Chain (N);
       while Assoc /= Null_Node loop
-         case Get_Kind (Get_Formal (Assoc)) is
-            when N_Const_Parameter =>
-               null;
-            when N_Boolean_Parameter =>
-               Set_Actual (Assoc, Rewrite_Boolean (Get_Actual (Assoc)));
-            when N_Sequence_Parameter =>
-               Set_Actual (Assoc, Rewrite_SERE (Get_Actual (Assoc)));
-            when N_Property_Parameter =>
-               Set_Actual (Assoc, Rewrite_Property (Get_Actual (Assoc)));
-            when others =>
-               Error_Kind ("rewrite_instance", Get_Formal (Assoc));
-         end case;
+         Set_Actual (Get_Formal (Assoc), Get_Actual (Assoc));
          Assoc := Get_Chain (Assoc);
       end loop;
-   end Rewrite_Instance;
+
+      if Get_Kind (Decl) = N_Property_Declaration then
+         Res := Copy_Subst (Get_Property (Decl), Copy_HDL_Actual);
+      else
+         Res := Copy_Subst (Get_Sequence (Decl), Copy_HDL_Actual);
+      end if;
+
+      Assoc := Get_Association_Chain (N);
+      while Assoc /= Null_Node loop
+         Set_Actual (Get_Formal (Assoc), Null_Node);
+         Assoc := Get_Chain (Assoc);
+      end loop;
+      return Res;
+   end Expand_Instance;
+
+   --  Return True iff instance N must be replaced by a copy of the
+   --  declaration.
+   function Need_Expansion (N : Node) return Boolean
+   is
+      Decl : constant Node := Get_Declaration (N);
+   begin
+      return Get_Parameter_List (Decl) /= Null_Node
+        or else Get_Elab_Flag (Decl);
+   end Need_Expansion;
+
+   function Check_HDL_Number (N : Node) return Node is
+   begin
+      if Is_Elab_Number.all (N) then
+         Elab_Found := True;
+      end if;
+      return N;
+   end Check_HDL_Number;
+
+   function Need_Elaboration (N : Node) return Boolean
+   is
+      Copy : Node;
+      pragma Unreferenced (Copy);
+   begin
+      In_Check_Elab := True;
+      Elab_Found := False;
+      Copy := Copy_Subst (N, Check_HDL_Number'Access);
+      In_Check_Elab := False;
+      return Elab_Found;
+   end Need_Elaboration;
+
+   function Copy_Elaborated (N : Node) return Node is
+   begin
+      return Copy_Subst (N, Eval_HDL_Number);
+   end Copy_Elaborated;
+
+   function Copy_Unanalyzed
+     (N : Node; Copy_HDL : Copy_HDL_Acc; Id : Name_Id) return Node
+   is
+      Res : Node;
+   begin
+      Replaced_Id := Id;
+      Res := Copy_Subst (N, Copy_HDL);
+      Replaced_Id := Null_Identifier;
+      return Res;
+   end Copy_Unanalyzed;
 
    function Rewrite_SERE (N : Node) return Node is
       S : Node;
@@ -336,19 +639,29 @@ package body PSL.Rewrites is
            | N_Or_Seq =>
             Set_Left (N, Rewrite_SERE (Get_Left (N)));
             Set_Right (N, Rewrite_SERE (Get_Right (N)));
+            if Get_Kind (N) = N_Concat_SERE then
+               if Is_Empty (Get_Left (N)) then
+                  return Get_Right (N);
+               elsif Is_Empty (Get_Right (N)) then
+                  return Get_Left (N);
+               end if;
+            elsif Get_Kind (N) = N_Fusion_SERE then
+               --  There must be a common cycle.
+               if Is_Empty (Get_Left (N)) or else Is_Empty (Get_Right (N)) then
+                  return False_Node;
+               end if;
+            end if;
             return N;
          when N_Booleans =>
             return Rewrite_Boolean (N);
          when N_Name =>
             return Get_Decl (N);
          when N_Sequence_Instance =>
-            Rewrite_Instance (N);
+            if Need_Expansion (N) then
+               return Rewrite_SERE (Expand_Instance (N));
+            end if;
             return N;
          when N_Endpoint_Instance =>
-            return N;
-         when N_Boolean_Parameter
-           | N_Sequence_Parameter
-           | N_Const_Parameter =>
             return N;
          when others =>
             Error_Kind ("rewrite_SERE", N);
@@ -519,6 +832,16 @@ package body PSL.Rewrites is
       return Build_Binary (N_Log_Imp_Prop, Build_Bool_Not (B), P);
    end Rewrite_Or;
 
+   --  The numbers of next_event start from 1.
+   function Get_Positive (Num : Node; Loc : Node) return Uns32 is
+   begin
+      if Get_Value (Num) = 0 then
+         Error_Msg_Sem ("number of next_event must be positive", Loc);
+         return 1;
+      end if;
+      return Get_Value (Num);
+   end Get_Positive;
+
    function Rewrite_Property (N : Node) return Node is
    begin
       case Get_Kind (N) is
@@ -536,6 +859,11 @@ package body PSL.Rewrites is
            | N_Overlap_Imp_Seq =>
             Set_Sequence (N, Rewrite_Property (Get_Sequence (N)));
             Set_Property (N, Rewrite_Property (Get_Property (N)));
+            if Get_Kind (N) = N_Imp_Seq and then Is_Empty (Get_Sequence (N))
+            then
+               --  {r} |=> p  is  {r;TRUE} |-> p
+               return Build_Overlap_Imp_Seq (True_Node, Get_Property (N));
+            end if;
             return N;
          when N_Log_Imp_Prop =>
             --  b -> p   -->  {b} |-> p
@@ -554,6 +882,11 @@ package body PSL.Rewrites is
                                  Rewrite_Property (Get_Property (N)),
                                  Get_Strong_Flag (N));
          when N_Next_Event =>
+            if Get_Number (N) /= Null_Node
+              and then Get_Positive (Get_Number (N), N) = 1
+            then
+               Set_Number (N, Null_Node);
+            end if;
             return Rewrite_Next_Event (Rewrite_Boolean (Get_Boolean (N)),
                                        Get_Number (N),
                                        Rewrite_Property (Get_Property (N)),
@@ -566,8 +899,8 @@ package body PSL.Rewrites is
          when N_Next_Event_A =>
             return Rewrite_Next_Event_A
               (Rewrite_Boolean (Get_Boolean (N)),
-               Get_Value (Get_Low_Bound (N)),
-               Get_Value (Get_High_Bound (N)),
+               Get_Positive (Get_Low_Bound (N), N),
+               Get_Positive (Get_High_Bound (N), N),
                Rewrite_Property (Get_Property (N)),
                Get_Strong_Flag (N));
          when N_Next_E =>
@@ -578,8 +911,8 @@ package body PSL.Rewrites is
          when N_Next_Event_E =>
             return Rewrite_Next_Event_E
               (Rewrite_Boolean (Get_Boolean (N)),
-               Get_Value (Get_Low_Bound (N)),
-               Get_Value (Get_High_Bound (N)),
+               Get_Positive (Get_Low_Bound (N), N),
+               Get_Positive (Get_High_Bound (N), N),
                Rewrite_Property (Get_Property (N)),
                Get_Strong_Flag (N));
          when N_Before =>
@@ -612,7 +945,9 @@ package body PSL.Rewrites is
             Set_Property (N, Rewrite_Property (Get_Property (N)));
             return N;
          when N_Property_Instance =>
-            Rewrite_Instance (N);
+            if Need_Expansion (N) then
+               return Rewrite_Property (Expand_Instance (N));
+            end if;
             return N;
          when N_Paren_Prop =>
             --  Note: discard it.

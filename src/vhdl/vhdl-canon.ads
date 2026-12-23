@@ -61,6 +61,12 @@ package Vhdl.Canon is
    --  * an association is created (for block header only).
    procedure Canonicalize (Unit: Iir_Design_Unit);
 
+   --  Build the NFA of PSL directive STMT for the current instance.  To be
+   --  called if there is no NFA after canon, because the property depends on
+   --  numbers known only once elaborated.  PSL.Rewrites.Eval_HDL_Number must
+   --  be set.
+   procedure Elab_Psl_Directive (Stmt : Iir);
+
    --  Create a default configuration declaration for architecture ARCH.
    function Create_Default_Configuration_Declaration
      (Arch : Iir_Architecture_Body)

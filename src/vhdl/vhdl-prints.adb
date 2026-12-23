@@ -2119,6 +2119,9 @@ package body Vhdl.Prints is
             Print (Ctxt, Vhdl_Node (PSL.Nodes.Get_HDL_Node (N)));
             --  FIXME: this is true only when using the scanner.
             --  Print_Expr (Node (Get_HDL_Node (N)));
+         when N_Const_Parameter
+           | N_Boolean_Parameter =>
+            Disp_Ident (Ctxt, Get_Identifier (N));
          when N_True =>
             Start_Lit (Ctxt, Tok_Identifier);
             Disp_Str (Ctxt, "TRUE");
@@ -2136,6 +2139,10 @@ package body Vhdl.Prints is
 --            Disp_Token (Ctxt, Tok_Left_Paren);
             Print_Expr (Ctxt, Get_Boolean (N), Prio);
 --            Disp_Token (Ctxt, Tok_Right_Paren);
+         when N_Paren_Bool =>
+            Disp_Token (Ctxt, Tok_Left_Paren);
+            Print_Expr (Ctxt, Get_Boolean (N));
+            Disp_Token (Ctxt, Tok_Right_Paren);
          when N_And_Bool =>
             Disp_Token (Ctxt, Tok_Left_Paren);
             Print_Expr (Ctxt, Get_Left (N), Prio);
@@ -2224,8 +2231,13 @@ package body Vhdl.Prints is
          Actual := Get_Actual (Assoc);
          Formal := Get_Formal (Assoc);
          case Get_Kind (Formal) is
-            when N_Boolean_Parameter =>
+            when N_Boolean_Parameter
+              | N_Const_Parameter =>
                Print_Expr (Ctxt, Actual);
+            when N_Sequence_Parameter =>
+               Print_Sequence (Ctxt, Actual);
+            when N_Property_Parameter =>
+               Print_Property (Ctxt, Actual);
             when others =>
                PSL.Errors.Error_Kind ("print_psl_instance", Formal);
          end case;
@@ -2281,7 +2293,8 @@ package body Vhdl.Prints is
          when N_Booleans
            | N_Name_Decl =>
             Print_Expr (Ctxt, Seq);
-         when N_Boolean_Parameter =>
+         when N_Boolean_Parameter
+           | N_Sequence_Parameter =>
             Disp_Ident (Ctxt, Get_Identifier (Seq));
          when others =>
             PSL.Errors.Error_Kind ("print_sequence", Seq);
@@ -2473,7 +2486,11 @@ package body Vhdl.Prints is
            | N_Sequence_Instance =>
             Print_Sequence (Ctxt, Prop, Parent_Prio);
          when N_Property_Instance =>
-            Disp_Ident (Ctxt, Get_Identifier (Get_Declaration (Prop)));
+            Print_PSL_Instance (Ctxt, Prop);
+         when N_Boolean_Parameter
+           | N_Sequence_Parameter
+           | N_Property_Parameter =>
+            Disp_Ident (Ctxt, Get_Identifier (Prop));
          when N_EOS =>
             Start_Lit (Ctxt, Tok_Identifier);
             Disp_Str (Ctxt, "EOS");
@@ -2615,6 +2632,8 @@ package body Vhdl.Prints is
       Disp_Token (Ctxt, Tok_Left_Paren);
       loop
          case Get_Kind (Param) is
+            when N_Const_Parameter =>
+               Disp_Ident (Ctxt, Name_Const);
             when N_Boolean_Parameter =>
                Disp_Ident (Ctxt, Name_Boolean);
             when N_Property_Parameter =>

@@ -2242,7 +2242,8 @@ package body Vhdl.Canon is
       end loop;
    end Canon_Psl_Unclocked_Sensitivity;
 
-   procedure Canon_Psl_Property_Directive (Stmt : Iir)
+   procedure Build_Psl_Property_NFA
+     (Stmt : Iir; Property : PSL_Node; Keep : Boolean)
    is
       use PSL.Nodes;
       use PSL.NFAs;
@@ -2251,9 +2252,10 @@ package body Vhdl.Canon is
       Final : NFA_State;
    begin
       --  Rewrite (simplify) the property.
-      Prop := Get_Psl_Property (Stmt);
-      Prop := PSL.Rewrites.Rewrite_Property (Prop);
-      Set_Psl_Property (Stmt, Prop);
+      Prop := PSL.Rewrites.Rewrite_Property (Property);
+      if Keep then
+         Set_Psl_Property (Stmt, Prop);
+      end if;
 
       --  Generate the NFA.
       if Get_Kind (Prop) = N_Always then
@@ -2278,26 +2280,18 @@ package body Vhdl.Canon is
       end if;
 
       Canon_Psl_Clocked_NFA (Stmt);
-      if Canon_Flag_Psl_Functions then
-         Canon_PSL.Canon_Psl_Functions (Stmt);
-         if Get_Kind (Get_PSL_Clock (Stmt)) = N_True then
-            Canon_Psl_Unclocked_Sensitivity (Stmt);
-         end if;
-      end if;
-      if Canon_Flag_Expressions then
-         Canon_PSL_Expression (Get_PSL_Clock (Stmt));
-      end if;
-   end Canon_Psl_Property_Directive;
+   end Build_Psl_Property_NFA;
 
-   procedure Canon_Psl_Sequence_Directive (Stmt : Iir)
+   procedure Build_Psl_Sequence_NFA
+     (Stmt : Iir; Sequence : PSL_Node; Keep : Boolean)
    is
-      use PSL.Nodes;
       Seq : PSL_Node;
       Fa : PSL_NFA;
    begin
-      Seq := Get_Psl_Sequence (Stmt);
-      Seq := PSL.Rewrites.Rewrite_SERE (Seq);
-      Set_Psl_Sequence (Stmt, Seq);
+      Seq := PSL.Rewrites.Rewrite_SERE (Sequence);
+      if Keep then
+         Set_Psl_Sequence (Stmt, Seq);
+      end if;
 
       --  Generate the NFA.
       Fa := PSL.Build.Build_SERE_FA (Seq);
@@ -2311,10 +2305,60 @@ package body Vhdl.Canon is
       Set_PSL_NFA (Stmt, Fa);
 
       Canon_Psl_Clocked_NFA (Stmt);
-      if Canon_Flag_Psl_Functions then
-         Canon_PSL.Canon_Psl_Functions (Stmt);
-         if Get_Kind (Get_PSL_Clock (Stmt)) = N_True then
-            Canon_Psl_Unclocked_Sensitivity (Stmt);
+   end Build_Psl_Sequence_NFA;
+
+   procedure Elab_Psl_Directive (Stmt : Iir) is
+   begin
+      case Get_Kind (Stmt) is
+         when Iir_Kind_Psl_Assert_Directive
+           | Iir_Kind_Psl_Assume_Directive =>
+            Set_PSL_Abort (Stmt, Null_PSL_Node);
+            Build_Psl_Property_NFA
+              (Stmt, PSL.Rewrites.Copy_Elaborated (Get_Psl_Property (Stmt)),
+               False);
+         when Iir_Kind_Psl_Cover_Directive
+           | Iir_Kind_Psl_Restrict_Directive =>
+            Build_Psl_Sequence_NFA
+              (Stmt, PSL.Rewrites.Copy_Elaborated (Get_Psl_Sequence (Stmt)),
+               False);
+         when others =>
+            Error_Kind ("elab_psl_directive", Stmt);
+      end case;
+   end Elab_Psl_Directive;
+
+   procedure Canon_Psl_Property_Directive (Stmt : Iir)
+   is
+      use PSL.Nodes;
+   begin
+      --  If the property depends on generics, the NFA is built for each
+      --  instance by Elab_Psl_Directive.
+      if not PSL.Rewrites.Need_Elaboration (Get_Psl_Property (Stmt)) then
+         Build_Psl_Property_NFA (Stmt, Get_Psl_Property (Stmt), True);
+
+         if Canon_Flag_Psl_Functions then
+            Canon_PSL.Canon_Psl_Functions (Stmt);
+            if Get_Kind (Get_PSL_Clock (Stmt)) = N_True then
+               Canon_Psl_Unclocked_Sensitivity (Stmt);
+            end if;
+         end if;
+      end if;
+      if Canon_Flag_Expressions then
+         Canon_PSL_Expression (Get_PSL_Clock (Stmt));
+      end if;
+   end Canon_Psl_Property_Directive;
+
+   procedure Canon_Psl_Sequence_Directive (Stmt : Iir)
+   is
+      use PSL.Nodes;
+   begin
+      if not PSL.Rewrites.Need_Elaboration (Get_Psl_Sequence (Stmt)) then
+         Build_Psl_Sequence_NFA (Stmt, Get_Psl_Sequence (Stmt), True);
+
+         if Canon_Flag_Psl_Functions then
+            Canon_PSL.Canon_Psl_Functions (Stmt);
+            if Get_Kind (Get_PSL_Clock (Stmt)) = N_True then
+               Canon_Psl_Unclocked_Sensitivity (Stmt);
+            end if;
          end if;
       end if;
       if Canon_Flag_Expressions then
@@ -2740,16 +2784,22 @@ package body Vhdl.Canon is
                Prop : PSL_Node;
                Fa : PSL_NFA;
             begin
+               if Get_Parameter_List (Decl) /= Null_PSL_Node
+                 or else Get_Elab_Flag (Decl)
+               then
+                  --  Only the instances are rewritten, once the parameters
+                  --  are replaced by the actuals and the numbers are known.
+                  return;
+               end if;
+
                case Get_Kind (Decl) is
                   when N_Property_Declaration =>
                      Prop := Get_Property (Decl);
                      Prop := PSL.Rewrites.Rewrite_Property (Prop);
                      Set_Property (Decl, Prop);
-                     if Get_Parameter_List (Decl) = Null_PSL_Node then
-                        --  Generate the NFA.
-                        Fa := PSL.Build.Build_FA (Prop);
-                        Set_PSL_NFA (Stmt, Fa);
-                     end if;
+                     --  Generate the NFA.
+                     Fa := PSL.Build.Build_FA (Prop);
+                     Set_PSL_NFA (Stmt, Fa);
                   when N_Sequence_Declaration
                     | N_Endpoint_Declaration =>
                      Prop := Get_Sequence (Decl);

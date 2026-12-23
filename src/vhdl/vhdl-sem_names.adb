@@ -2011,8 +2011,11 @@ package body Vhdl.Sem_Names is
             return Res;
          when Iir_Kind_Psl_Expression =>
             return Res;
-         when Iir_Kind_Psl_Declaration
-            | Iir_Kind_Psl_Boolean_Parameter =>
+         when Iir_Kind_Psl_Declaration =>
+            return Name;
+         when Iir_Kind_Psl_Boolean_Parameter =>
+            Set_Type (Name, Get_Type (Res));
+            Set_Expr_Staticness (Name, None);
             return Name;
          when Iir_Kind_Element_Declaration =>
             --  Certainly an error!
@@ -3007,6 +3010,15 @@ package body Vhdl.Sem_Names is
             null;
       end case;
 
+      if Kind_In (Prefix, Iir_Kind_Psl_Declaration,
+                  Iir_Kind_Psl_Endpoint_Declaration)
+      then
+         --  The actuals are not always VHDL expressions, they are analyzed
+         --  according to the PSL formals.
+         Set_Named_Entity (Name, Sem_Psl.Sem_Psl_Name (Name));
+         return;
+      end if;
+
       --  Select between slice or indexed name.
       Actual_Expr := Null_Iir;
       if Actual /= Null_Iir then
@@ -3201,10 +3213,6 @@ package body Vhdl.Sem_Names is
             | Iir_Kind_Interface_Type_Declaration =>
             Error_Msg_Sem (+Name, "%n cannot be indexed or sliced", +Prefix);
             Res := Null_Iir;
-
-         when Iir_Kind_Psl_Declaration
-           | Iir_Kind_Psl_Endpoint_Declaration =>
-            Res := Sem_Psl.Sem_Psl_Name (Name);
 
          when Iir_Kind_Error =>
             --  Continue with the error.

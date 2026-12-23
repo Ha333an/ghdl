@@ -88,6 +88,33 @@ package body Vhdl.Sem_Inst is
       return Null_Iir;
    end Get_Origin;
 
+   --  Used by Copy_Expression.  Nodes copied so far, with their copy.  The
+   --  origin table is not used for expressions, because the entities they
+   --  refer to can themselves be instances (so have an origin), and because
+   --  the copies are not instances and can be freed.
+   type Expr_Copy_Type is record
+      Orig : Iir;
+      Copy : Iir;
+   end record;
+
+   package Expr_Copies is new Tables
+     (Table_Component_Type => Expr_Copy_Type,
+      Table_Index_Type => Natural,
+      Table_Low_Bound => 1,
+      Table_Initial => 64);
+
+   In_Copy_Expression : Boolean := False;
+
+   function Get_Expr_Copy (N : Iir) return Iir is
+   begin
+      for I in reverse Expr_Copies.First .. Expr_Copies.Last loop
+         if Expr_Copies.Table (I).Orig = N then
+            return Expr_Copies.Table (I).Copy;
+         end if;
+      end loop;
+      return Null_Iir;
+   end Get_Expr_Copy;
+
    --  This is the private function: the table *must* have been extended.
    function Get_Instance (N : Iir) return Iir
    is
@@ -95,6 +122,10 @@ package body Vhdl.Sem_Inst is
       use Vhdl.Nodes_Priv;
       R : Origin_Node;
    begin
+      if In_Copy_Expression then
+         return Get_Expr_Copy (N);
+      end if;
+
       pragma Assert (N <= Origin_Table.Last);
       R := Origin_Table.Table (N);
       if R.Is_Inst then
@@ -106,6 +137,10 @@ package body Vhdl.Sem_Inst is
 
    procedure Set_Origin (N : Iir; Orig : Iir) is
    begin
+      if In_Copy_Expression then
+         return;
+      end if;
+
       --  As nodes are created, we need to expand origin table.
       Expand_Origin_Table;
 
@@ -145,6 +180,11 @@ package body Vhdl.Sem_Inst is
    is
       use Vhdl.Nodes_Priv;
    begin
+      if In_Copy_Expression then
+         Expr_Copies.Append ((Orig => Orig, Copy => N));
+         return;
+      end if;
+
       pragma Assert (Orig <= Origin_Table.Last);
 
       --  Save the old entry
@@ -1247,6 +1287,23 @@ package body Vhdl.Sem_Inst is
 
       return Res;
    end Copy_Tree;
+
+   function Copy_Expression (Expr : Iir) return Iir
+   is
+      Prev_Instance_File : constant Source_File_Entry := Instance_File;
+      Res : Iir;
+   begin
+      pragma Assert (not In_Copy_Expression);
+      Instance_File := No_Source_File_Entry;
+      In_Copy_Expression := True;
+      Expr_Copies.Init;
+
+      Res := Instantiate_Iir (Expr, False);
+
+      In_Copy_Expression := False;
+      Instance_File := Prev_Instance_File;
+      return Res;
+   end Copy_Expression;
 
    procedure Instantiate_Subprogram_Declaration (Inst : Iir; Subprg : Iir)
    is

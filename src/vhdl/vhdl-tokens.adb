@@ -461,6 +461,8 @@ package body Vhdl.Tokens is
          --  PSL keywords
          when Tok_Psl_Clock =>
             return "clock";
+         when Tok_Forall =>
+            return "forall";
          when Tok_Onehot0 =>
             return "onehot0";
          when Tok_Countones =>

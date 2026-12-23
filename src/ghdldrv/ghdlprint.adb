@@ -464,7 +464,8 @@ package body Ghdlprint is
                | Tok_Onehot
                | Tok_Onehot0
                | Tok_Countones
-               | Tok_Isunknown =>
+               | Tok_Isunknown
+               | Tok_Forall =>
                Disp_Spaces;
                Disp_Text;
             when Tok_String

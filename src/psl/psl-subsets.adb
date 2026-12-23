@@ -165,7 +165,8 @@ package body PSL.Subsets is
          when N_Next
             | N_Next_A
             | N_Next_E
-            | N_Paren_Prop =>
+            | N_Paren_Prop
+            | N_Forall =>
             Check_Simple (Get_Property (N));
          when N_Next_Event
            | N_Next_Event_A
@@ -183,7 +184,8 @@ package body PSL.Subsets is
            | N_Boolean_Parameter
            | N_Property_Parameter =>
             null;
-         when N_Actual =>
+         when N_Actual
+           | N_Value_Range =>
             null;
          when N_Sequence_Instance
            | N_Endpoint_Instance

@@ -357,6 +357,7 @@ package body PSL.Nodes is
             | N_Sync_Abort
             | N_Strong
             | N_Property_Parameter
+            | N_Forall
             | N_Property_Instance =>
             return Type_Property;
          when N_Braced_SERE
@@ -405,6 +406,7 @@ package body PSL.Nodes is
             | N_Endpoint_Declaration
             | N_Property_Declaration
             | N_Actual
+            | N_Value_Range
             | N_Name_Decl
             | N_Error
             | N_EOS =>
@@ -439,6 +441,7 @@ package body PSL.Nodes is
            | N_Endpoint_Instance
            | N_Property_Instance
            | N_Actual
+           | N_Value_Range
            | N_Clock_Event
            | N_Always
            | N_Never
@@ -462,6 +465,7 @@ package body PSL.Nodes is
            | N_Or_Prop
            | N_And_Prop
            | N_Paren_Prop
+           | N_Forall
            | N_Braced_SERE
            | N_Concat_SERE
            | N_Fusion_SERE
@@ -732,6 +736,38 @@ package body PSL.Nodes is
                      "no field Inclusive_Flag");
       Set_Flag2 (N, B);
    end Set_Inclusive_Flag;
+
+   function Get_Elab_Flag (N : Node) return Boolean is
+   begin
+      pragma Assert (N /= Null_Node);
+      pragma Assert (Has_Elab_Flag (Get_Kind (N)),
+                     "no field Elab_Flag");
+      return Get_Flag1 (N);
+   end Get_Elab_Flag;
+
+   procedure Set_Elab_Flag (N : Node; Flag : Boolean) is
+   begin
+      pragma Assert (N /= Null_Node);
+      pragma Assert (Has_Elab_Flag (Get_Kind (N)),
+                     "no field Elab_Flag");
+      Set_Flag1 (N, Flag);
+   end Set_Elab_Flag;
+
+   function Get_In_HDL_Flag (N : Node) return Boolean is
+   begin
+      pragma Assert (N /= Null_Node);
+      pragma Assert (Has_In_HDL_Flag (Get_Kind (N)),
+                     "no field In_HDL_Flag");
+      return Get_Flag2 (N);
+   end Get_In_HDL_Flag;
+
+   procedure Set_In_HDL_Flag (N : Node; B : Boolean) is
+   begin
+      pragma Assert (N /= Null_Node);
+      pragma Assert (Has_In_HDL_Flag (Get_Kind (N)),
+                     "no field In_HDL_Flag");
+      Set_Flag2 (N, B);
+   end Set_In_HDL_Flag;
 
    function Get_Has_Identifier_List (N : Node) return Boolean is
    begin

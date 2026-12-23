@@ -28,6 +28,7 @@ with Vhdl.Ieee.Std_Logic_1164;
 with PSL.Types; use PSL.Types;
 with PSL.Nodes;
 with PSL.NFAs;
+with PSL.Build;
 with PSL.NFAs.Utils;
 with PSL.Subsets;
 with PSL.Errors; use PSL.Errors;
@@ -477,6 +478,22 @@ package body Trans.Chap9 is
       Info : Ortho_Info_Acc;
    begin
       Info := Add_Info (Stmt, Kind_Psl_Directive);
+
+      if Get_PSL_NFA (Stmt) = Null_PSL_NFA then
+         --  The code is shared by all the instances, but the NFA is not.
+         Error_Msg_Elab
+           (Stmt, "numbers that depend on generics are supported in PSL "
+              & "only for synthesis");
+         --  Continue with a dummy NFA.
+         Set_PSL_NFA (Stmt, PSL.Build.Build_FA (PSL.Nodes.True_Node));
+         declare
+            Num : Natural;
+         begin
+            PSL.NFAs.Labelize_States (Get_PSL_NFA (Stmt), Num);
+            Set_PSL_Nbr_States (Stmt, Int32 (Num));
+            Set_PSL_Clock_Sensitivity (Stmt, Create_Iir_List);
+         end;
+      end if;
 
       --  Create process record.
       Push_Identifier_Prefix (Mark, Get_Identifier (Stmt));

@@ -32,6 +32,8 @@ package body PSL.Nodes_Meta is
       Field_Skip_Flag => Type_Boolean,
       Field_Strong_Flag => Type_Boolean,
       Field_Inclusive_Flag => Type_Boolean,
+      Field_Elab_Flag => Type_Boolean,
+      Field_In_HDL_Flag => Type_Boolean,
       Field_Has_Identifier_List => Type_Boolean,
       Field_Low_Bound => Type_Node,
       Field_High_Bound => Type_Node,
@@ -93,6 +95,10 @@ package body PSL.Nodes_Meta is
             return "strong_flag";
          when Field_Inclusive_Flag =>
             return "inclusive_flag";
+         when Field_Elab_Flag =>
+            return "elab_flag";
+         when Field_In_HDL_Flag =>
+            return "in_hdl_flag";
          when Field_Has_Identifier_List =>
             return "has_identifier_list";
          when Field_Low_Bound =>
@@ -175,6 +181,8 @@ package body PSL.Nodes_Meta is
             return "property_instance";
          when N_Actual =>
             return "actual";
+         when N_Value_Range =>
+            return "value_range";
          when N_Clock_Event =>
             return "clock_event";
          when N_Always =>
@@ -221,6 +229,8 @@ package body PSL.Nodes_Meta is
             return "and_prop";
          when N_Paren_Prop =>
             return "paren_prop";
+         when N_Forall =>
+            return "forall";
          when N_Braced_SERE =>
             return "braced_sere";
          when N_Concat_SERE =>
@@ -311,6 +321,10 @@ package body PSL.Nodes_Meta is
             return Attr_None;
          when Field_Inclusive_Flag =>
             return Attr_None;
+         when Field_Elab_Flag =>
+            return Attr_None;
+         when Field_In_HDL_Flag =>
+            return Attr_None;
          when Field_Has_Identifier_List =>
             return Attr_None;
          when Field_Low_Bound =>
@@ -385,38 +399,45 @@ package body PSL.Nodes_Meta is
       Field_Property,
       --  N_Property_Declaration
       Field_Identifier,
+      Field_Elab_Flag,
       Field_Chain,
       Field_Global_Clock,
       Field_Property,
       Field_Parameter_List,
       --  N_Sequence_Declaration
       Field_Identifier,
+      Field_Elab_Flag,
       Field_Chain,
       Field_Sequence,
       Field_Parameter_List,
       --  N_Endpoint_Declaration
       Field_Identifier,
+      Field_Elab_Flag,
       Field_Chain,
       Field_Sequence,
       Field_Parameter_List,
       --  N_Const_Parameter
       Field_Identifier,
       Field_Has_Identifier_List,
+      Field_In_HDL_Flag,
       Field_Chain,
       Field_Actual,
       --  N_Boolean_Parameter
       Field_Identifier,
       Field_Has_Identifier_List,
+      Field_In_HDL_Flag,
       Field_Chain,
       Field_Actual,
       --  N_Property_Parameter
       Field_Identifier,
       Field_Has_Identifier_List,
+      Field_In_HDL_Flag,
       Field_Chain,
       Field_Actual,
       --  N_Sequence_Parameter
       Field_Identifier,
       Field_Has_Identifier_List,
+      Field_In_HDL_Flag,
       Field_Chain,
       Field_Actual,
       --  N_Sequence_Instance
@@ -432,6 +453,9 @@ package body PSL.Nodes_Meta is
       Field_Chain,
       Field_Actual,
       Field_Formal,
+      --  N_Value_Range
+      Field_Low_Bound,
+      Field_High_Bound,
       --  N_Clock_Event
       Field_Property,
       Field_Boolean,
@@ -515,6 +539,10 @@ package body PSL.Nodes_Meta is
       Field_Left,
       Field_Right,
       --  N_Paren_Prop
+      Field_Property,
+      --  N_Forall
+      Field_Identifier,
+      Field_Association_Chain,
       Field_Property,
       --  N_Braced_SERE
       Field_SERE,
@@ -622,67 +650,69 @@ package body PSL.Nodes_Meta is
       N_Vprop => 11,
       N_Hdl_Mod_Name => 13,
       N_Assert_Directive => 18,
-      N_Property_Declaration => 23,
-      N_Sequence_Declaration => 27,
-      N_Endpoint_Declaration => 31,
-      N_Const_Parameter => 35,
-      N_Boolean_Parameter => 39,
-      N_Property_Parameter => 43,
-      N_Sequence_Parameter => 47,
-      N_Sequence_Instance => 49,
-      N_Endpoint_Instance => 51,
-      N_Property_Instance => 53,
-      N_Actual => 56,
-      N_Clock_Event => 58,
-      N_Always => 59,
-      N_Never => 60,
-      N_Eventually => 61,
-      N_Strong => 62,
-      N_Imp_Seq => 64,
-      N_Overlap_Imp_Seq => 66,
-      N_Log_Imp_Prop => 68,
-      N_Log_Equiv_Prop => 70,
-      N_Next => 73,
-      N_Next_A => 77,
-      N_Next_E => 81,
-      N_Next_Event => 85,
-      N_Next_Event_A => 90,
-      N_Next_Event_E => 95,
-      N_Abort => 98,
-      N_Async_Abort => 101,
-      N_Sync_Abort => 104,
-      N_Until => 108,
-      N_Before => 112,
-      N_Or_Prop => 114,
-      N_And_Prop => 116,
-      N_Paren_Prop => 117,
-      N_Braced_SERE => 118,
-      N_Concat_SERE => 120,
-      N_Fusion_SERE => 122,
-      N_Within_SERE => 124,
-      N_Clocked_SERE => 126,
-      N_Match_And_Seq => 128,
-      N_And_Seq => 130,
-      N_Or_Seq => 132,
-      N_Star_Repeat_Seq => 135,
-      N_Goto_Repeat_Seq => 138,
-      N_Plus_Repeat_Seq => 139,
-      N_Equal_Repeat_Seq => 142,
-      N_Paren_Bool => 146,
-      N_Not_Bool => 150,
-      N_And_Bool => 155,
-      N_Or_Bool => 160,
-      N_Imp_Bool => 165,
-      N_Equiv_Bool => 170,
-      N_HDL_Expr => 172,
-      N_HDL_Bool => 177,
-      N_False => 177,
-      N_True => 177,
-      N_EOS => 180,
-      N_Name => 182,
-      N_Name_Decl => 184,
-      N_Inf => 184,
-      N_Number => 186
+      N_Property_Declaration => 24,
+      N_Sequence_Declaration => 29,
+      N_Endpoint_Declaration => 34,
+      N_Const_Parameter => 39,
+      N_Boolean_Parameter => 44,
+      N_Property_Parameter => 49,
+      N_Sequence_Parameter => 54,
+      N_Sequence_Instance => 56,
+      N_Endpoint_Instance => 58,
+      N_Property_Instance => 60,
+      N_Actual => 63,
+      N_Value_Range => 65,
+      N_Clock_Event => 67,
+      N_Always => 68,
+      N_Never => 69,
+      N_Eventually => 70,
+      N_Strong => 71,
+      N_Imp_Seq => 73,
+      N_Overlap_Imp_Seq => 75,
+      N_Log_Imp_Prop => 77,
+      N_Log_Equiv_Prop => 79,
+      N_Next => 82,
+      N_Next_A => 86,
+      N_Next_E => 90,
+      N_Next_Event => 94,
+      N_Next_Event_A => 99,
+      N_Next_Event_E => 104,
+      N_Abort => 107,
+      N_Async_Abort => 110,
+      N_Sync_Abort => 113,
+      N_Until => 117,
+      N_Before => 121,
+      N_Or_Prop => 123,
+      N_And_Prop => 125,
+      N_Paren_Prop => 126,
+      N_Forall => 129,
+      N_Braced_SERE => 130,
+      N_Concat_SERE => 132,
+      N_Fusion_SERE => 134,
+      N_Within_SERE => 136,
+      N_Clocked_SERE => 138,
+      N_Match_And_Seq => 140,
+      N_And_Seq => 142,
+      N_Or_Seq => 144,
+      N_Star_Repeat_Seq => 147,
+      N_Goto_Repeat_Seq => 150,
+      N_Plus_Repeat_Seq => 151,
+      N_Equal_Repeat_Seq => 154,
+      N_Paren_Bool => 158,
+      N_Not_Bool => 162,
+      N_And_Bool => 167,
+      N_Or_Bool => 172,
+      N_Imp_Bool => 177,
+      N_Equiv_Bool => 182,
+      N_HDL_Expr => 184,
+      N_HDL_Bool => 189,
+      N_False => 189,
+      N_True => 189,
+      N_EOS => 192,
+      N_Name => 194,
+      N_Name_Decl => 196,
+      N_Inf => 196,
+      N_Number => 198
      );
 
    function Get_Fields (K : Nkind) return Fields_Array
@@ -710,6 +740,10 @@ package body PSL.Nodes_Meta is
             return Get_Strong_Flag (N);
          when Field_Inclusive_Flag =>
             return Get_Inclusive_Flag (N);
+         when Field_Elab_Flag =>
+            return Get_Elab_Flag (N);
+         when Field_In_HDL_Flag =>
+            return Get_In_HDL_Flag (N);
          when Field_Has_Identifier_List =>
             return Get_Has_Identifier_List (N);
          when others =>
@@ -728,6 +762,10 @@ package body PSL.Nodes_Meta is
             Set_Strong_Flag (N, V);
          when Field_Inclusive_Flag =>
             Set_Inclusive_Flag (N, V);
+         when Field_Elab_Flag =>
+            Set_Elab_Flag (N, V);
+         when Field_In_HDL_Flag =>
+            Set_In_HDL_Flag (N, V);
          when Field_Has_Identifier_List =>
             Set_Has_Identifier_List (N, V);
          when others =>
@@ -1017,6 +1055,7 @@ package body PSL.Nodes_Meta is
            | N_Boolean_Parameter
            | N_Property_Parameter
            | N_Sequence_Parameter
+           | N_Forall
            | N_Name
            | N_Name_Decl =>
             return True;
@@ -1102,7 +1141,8 @@ package body PSL.Nodes_Meta is
            | N_Abort
            | N_Async_Abort
            | N_Sync_Abort
-           | N_Paren_Prop =>
+           | N_Paren_Prop
+           | N_Forall =>
             return True;
          when others =>
             return False;
@@ -1230,6 +1270,31 @@ package body PSL.Nodes_Meta is
       end case;
    end Has_Inclusive_Flag;
 
+   function Has_Elab_Flag (K : Nkind) return Boolean is
+   begin
+      case K is
+         when N_Property_Declaration
+           | N_Sequence_Declaration
+           | N_Endpoint_Declaration =>
+            return True;
+         when others =>
+            return False;
+      end case;
+   end Has_Elab_Flag;
+
+   function Has_In_HDL_Flag (K : Nkind) return Boolean is
+   begin
+      case K is
+         when N_Const_Parameter
+           | N_Boolean_Parameter
+           | N_Property_Parameter
+           | N_Sequence_Parameter =>
+            return True;
+         when others =>
+            return False;
+      end case;
+   end Has_In_HDL_Flag;
+
    function Has_Has_Identifier_List (K : Nkind) return Boolean is
    begin
       case K is
@@ -1246,7 +1311,8 @@ package body PSL.Nodes_Meta is
    function Has_Low_Bound (K : Nkind) return Boolean is
    begin
       case K is
-         when N_Next_A
+         when N_Value_Range
+           | N_Next_A
            | N_Next_E
            | N_Next_Event_A
            | N_Next_Event_E
@@ -1262,7 +1328,8 @@ package body PSL.Nodes_Meta is
    function Has_High_Bound (K : Nkind) return Boolean is
    begin
       case K is
-         when N_Next_A
+         when N_Value_Range
+           | N_Next_A
            | N_Next_E
            | N_Next_Event_A
            | N_Next_Event_E
@@ -1452,7 +1519,8 @@ package body PSL.Nodes_Meta is
       case K is
          when N_Sequence_Instance
            | N_Endpoint_Instance
-           | N_Property_Instance =>
+           | N_Property_Instance
+           | N_Forall =>
             return True;
          when others =>
             return False;

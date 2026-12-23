@@ -1192,6 +1192,21 @@ package body Simul.Vhdl_Elab is
            | Iir_Kind_Psl_Cover_Directive
            | Iir_Kind_Psl_Endpoint_Declaration
            | Iir_Kind_Concurrent_Break_Statement =>
+            if Get_Kind (Stmt) in Iir_Kinds_Psl_Property_Directive
+              or else Get_Kind (Stmt) = Iir_Kind_Psl_Cover_Directive
+            then
+               declare
+                  use PSL.Types;
+               begin
+                  if Get_PSL_NFA (Stmt) = Null_PSL_NFA then
+                     --  See Synth.Vhdl_Stmts.Elab_Psl_NFA
+                     Error_Msg_Elab
+                       (Stmt, "numbers that depend on generics are supported "
+                          & "in PSL only for synthesis");
+                     return;
+                  end if;
+               end;
+            end if;
             Processes_Table.Append ((Proc => Stmt,
                                      Inst => Inst,
                                      Drivers => No_Driver_Index,

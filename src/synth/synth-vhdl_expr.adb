@@ -2847,6 +2847,14 @@ package body Synth.Vhdl_Expr is
             return Synth_Psl_Countones (Syn_Inst, Expr);
          when Iir_Kind_Psl_Isunknown =>
             return Synth_Psl_Isunknown (Syn_Inst, Expr);
+         when Iir_Kind_Psl_Boolean_Parameter =>
+            --  Direct uses and uses within and/or/not are replaced by the
+            --  actual during canonicalization.
+            Error_Msg_Synth
+              (Syn_Inst, Expr,
+               "PSL parameter %i cannot be used inside this VHDL expression",
+               +Expr);
+            return No_Valtyp;
          when Iir_Kind_Overflow_Literal =>
             Error_Msg_Synth (Syn_Inst, Expr, "out of bound expression");
             return No_Valtyp;

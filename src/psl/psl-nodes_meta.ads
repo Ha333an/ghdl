@@ -49,6 +49,8 @@ package PSL.Nodes_Meta is
       Field_Skip_Flag,
       Field_Strong_Flag,
       Field_Inclusive_Flag,
+      Field_Elab_Flag,
+      Field_In_HDL_Flag,
       Field_Has_Identifier_List,
       Field_Low_Bound,
       Field_High_Bound,
@@ -156,6 +158,8 @@ package PSL.Nodes_Meta is
    function Has_Skip_Flag (K : Nkind) return Boolean;
    function Has_Strong_Flag (K : Nkind) return Boolean;
    function Has_Inclusive_Flag (K : Nkind) return Boolean;
+   function Has_Elab_Flag (K : Nkind) return Boolean;
+   function Has_In_HDL_Flag (K : Nkind) return Boolean;
    function Has_Has_Identifier_List (K : Nkind) return Boolean;
    function Has_Low_Bound (K : Nkind) return Boolean;
    function Has_High_Bound (K : Nkind) return Boolean;

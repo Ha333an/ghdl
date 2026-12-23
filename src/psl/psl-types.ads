@@ -24,6 +24,7 @@ package PSL.Types is
 
    --  PSL NFA
    subtype PSL_NFA is PSL.Nodes_Priv.PSL_NFA;
+   Null_PSL_NFA : constant PSL_NFA := 0;
    function "=" (L, R : PSL_NFA) return Boolean
      renames PSL.Nodes_Priv."=";
 end PSL.Types;

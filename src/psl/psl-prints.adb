@@ -60,7 +60,8 @@ package body PSL.Prints is
             return Prio_Seq_Or;
          when N_And_Prop =>
             return Prio_Seq_And;
-         when N_Paren_Prop =>
+         when N_Paren_Prop
+           | N_Paren_Bool =>
             return Prio_FL_Paren;
          when N_Imp_Seq
            | N_Overlap_Imp_Seq
@@ -75,7 +76,10 @@ package body PSL.Prints is
            | N_EOS
            | N_HDL_Expr
            | N_HDL_Bool
+           | N_Const_Parameter
            | N_Boolean_Parameter
+           | N_Property_Parameter
+           | N_Sequence_Parameter
            | N_Property_Instance
            | N_Sequence_Instance =>
             return Prio_HDL;

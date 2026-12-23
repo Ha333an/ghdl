@@ -855,6 +855,7 @@ package body Vhdl.Parse_Psl is
             | N_Next
             | N_Log_Imp_Prop
             | N_Log_Equiv_Prop
+            | N_Forall
             | N_Paren_Prop =>
             Error_Msg_Parse (+N, "construct not allowed in sequences");
             return N;
@@ -862,6 +863,7 @@ package body Vhdl.Parse_Psl is
             | N_Boolean_Parameter
             | N_Sequence_Parameter
             | N_Actual
+            | N_Value_Range
             | N_And_Seq
             | N_Or_Seq
             | N_Imp_Seq
@@ -1105,8 +1107,97 @@ package body Vhdl.Parse_Psl is
    --  Property ::=
    --      FL_Property
    --    | ...
+   --  precond : 'forall'
+   --  postcond: next token
+   --
+   --  IEEE1850-2010 6.2.3 Replicated properties
+   --
+   --  Replicator ::=
+   --     FORALL Parameter_Definition :
+   --  Parameter_Definition ::=
+   --     PSL_Identifier [ Index_Range ] IN Value_Set
+   --  Value_Set ::=
+   --     { Value_Range { , Value_Range } }
+   --   | BOOLEAN
+   --  Value_Range ::=
+   --     Value
+   --   | finite_Range
+   --
+   --  Note: index_range is not supported.
+   function Parse_Replicated_Property return Node
+   is
+      Res : Node;
+      El, Last : Node;
+      Rng : Node;
+   begin
+      Res := Create_Node_Loc (N_Forall);
+
+      --  Skip 'forall'.
+      Scan;
+
+      if Current_Token = Tok_Identifier then
+         Set_Identifier (Res, Current_Identifier);
+         Scan;
+      else
+         Error_Msg_Parse ("identifier expected after 'forall'");
+      end if;
+
+      if Current_Token = Tok_In then
+         Scan;
+      else
+         Error_Msg_Parse ("'in' expected after 'forall' identifier");
+      end if;
+
+      if Current_Token = Tok_Psl_Boolean then
+         Scan;
+      elsif Current_Token = Tok_Left_Curly then
+         Last := Null_Node;
+         loop
+            --  Skip '{' or ','.
+            Scan;
+
+            El := Create_Node_Loc (N_Actual);
+            Rng := Create_Node_Loc (N_Value_Range);
+            Set_Actual (El, Rng);
+            Set_Low_Bound (Rng, Vhdl_To_Psl (Vhdl.Parse.Parse_Expression));
+            if Current_Token = Tok_To then
+               Scan;
+               Set_High_Bound
+                 (Rng, Vhdl_To_Psl (Vhdl.Parse.Parse_Expression));
+            end if;
+            if Last = Null_Node then
+               Set_Association_Chain (Res, El);
+            else
+               Set_Chain (Last, El);
+            end if;
+            Last := El;
+            exit when Current_Token /= Tok_Comma;
+         end loop;
+         if Current_Token = Tok_Right_Curly then
+            Scan;
+         else
+            Error_Msg_Parse ("'}' expected after value set");
+         end if;
+      else
+         Error_Msg_Parse
+           ("value set expected, like '{0 to 7}' or 'boolean'");
+      end if;
+
+      if Current_Token = Tok_Colon then
+         Scan;
+      else
+         Error_Msg_Parse ("':' expected after value set");
+      end if;
+
+      Set_Property (Res, Parse_Psl_Property);
+      return Res;
+   end Parse_Replicated_Property;
+
    function Parse_Psl_Property return PSL_Node is
    begin
+      if Current_Token = Tok_Forall then
+         return Parse_Replicated_Property;
+      end if;
       return Parse_FL_Property (Prio_Lowest);
    end Parse_Psl_Property;
 

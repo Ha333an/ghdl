@@ -253,3 +253,4 @@ class Tok(IntEnum):
     Onehot0 = 231
     Countones = 232
     Isunknown = 233
+    Forall = 234

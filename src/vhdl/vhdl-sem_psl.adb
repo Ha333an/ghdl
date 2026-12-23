@@ -27,7 +27,9 @@ with PSL.Rewrites;
 with PSL.Errors; use PSL.Errors;
 
 with Vhdl.Sem;
+with Vhdl.Nodes_Meta;
 with Vhdl.Sem_Expr;
+with Vhdl.Sem_Inst;
 with Vhdl.Sem_Stmts; use Vhdl.Sem_Stmts;
 with Vhdl.Sem_Scopes;
 with Vhdl.Sem_Names;
@@ -229,6 +231,400 @@ package body Vhdl.Sem_Psl is
       Set_Expr_Staticness (Call, None);
       return Call;
    end Sem_Isunknown_Builtin;
+   --  True while analyzing a declaration with parameters.
+   In_Parameterized_Decl : Boolean := False;
+
+   --  Return the replacement for a name, or Null_Iir to keep it.
+   type Replace_Name_Acc is access function (Name : Iir) return Iir;
+
+   --  Call REPL on all the simple names in the expression tree N (excluding
+   --  N itself), and replace them.  References are not followed.
+   procedure Replace_Names (N : Iir; Repl : Replace_Name_Acc)
+   is
+      use Vhdl.Nodes_Meta;
+
+      function Replace_One (El : Iir) return Iir
+      is
+         Res : Iir;
+      begin
+         if El = Null_Iir then
+            return Null_Iir;
+         end if;
+         if Get_Kind (El) = Iir_Kind_Simple_Name then
+            Res := Repl.all (El);
+            if Res /= Null_Iir then
+               return Res;
+            end if;
+         end if;
+         Replace_Names (El, Repl);
+         return El;
+      end Replace_One;
+
+      Fields : constant Fields_Array := Get_Fields (Get_Kind (N));
+
+      --  Fields of N can also refer to an owned child (like the limits of a
+      --  range).
+      procedure Update_References (Old : Iir; Repl_El : Iir) is
+      begin
+         for I in Fields'Range loop
+            if Get_Field_Type (Fields (I)) = Type_Iir
+              and then Get_Field_Attribute (Fields (I)) = Attr_Ref
+              and then Get_Iir (N, Fields (I)) = Old
+            then
+               Set_Iir (N, Fields (I), Repl_El);
+            end if;
+         end loop;
+      end Update_References;
+
+      F : Fields_Enum;
+      Owned : Boolean;
+   begin
+      for I in Fields'Range loop
+         F := Fields (I);
+         case Get_Field_Attribute (F) is
+            when Attr_None
+              | Attr_Chain =>
+               --  The formal is a name of the callee.
+               Owned := F /= Field_Formal;
+            when Attr_Maybe_Ref
+              | Attr_Of_Maybe_Ref =>
+               Owned := not Get_Is_Ref (N);
+            when others =>
+               Owned := False;
+         end case;
+         if Owned then
+            case Get_Field_Type (F) is
+               when Type_Iir =>
+                  if Get_Field_Attribute (F) = Attr_Chain then
+                     declare
+                        El : Iir;
+                     begin
+                        El := Get_Iir (N, F);
+                        while El /= Null_Iir loop
+                           Replace_Names (El, Repl);
+                           El := Get_Chain (El);
+                        end loop;
+                     end;
+                  else
+                     declare
+                        El : constant Iir := Get_Iir (N, F);
+                        Res : Iir;
+                     begin
+                        Res := Replace_One (El);
+                        if Res /= El then
+                           Set_Iir (N, F, Res);
+                           Update_References (El, Res);
+                        end if;
+                     end;
+                  end if;
+               when Type_Iir_Flist =>
+                  declare
+                     L : constant Iir_Flist := Get_Iir_Flist (N, F);
+                  begin
+                     if L /= Null_Iir_Flist
+                       and then L not in Iir_Flist_All .. Iir_Flist_Others
+                     then
+                        for J in 0 .. Get_Nbr_Elements (L) - 1 loop
+                           Set_Nth_Element
+                             (L, J, Replace_One (Get_Nth_Element (L, J)));
+                        end loop;
+                     end if;
+                  end;
+               when others =>
+                  null;
+            end case;
+         end if;
+      end loop;
+   end Replace_Names;
+
+   --  Set by Find_Parameter.
+   Parameter_Found : Boolean;
+
+   --  If NAME is a reference to a PSL parameter, return its declaration.
+   function Get_Referenced_Parameter (Name : Iir) return PSL_Node
+   is
+      Ent : Iir;
+   begin
+      if Get_Kind (Name) /= Iir_Kind_Simple_Name then
+         return Null_PSL_Node;
+      end if;
+      Ent := Get_Named_Entity (Name);
+      if Ent = Null_Iir
+        or else Get_Kind (Ent) /= Iir_Kind_Psl_Boolean_Parameter
+      then
+         return Null_PSL_Node;
+      end if;
+      return Get_Psl_Declaration (Ent);
+   end Get_Referenced_Parameter;
+
+   function Find_Parameter (Name : Iir) return Iir
+   is
+      Param : constant PSL_Node := Get_Referenced_Parameter (Name);
+   begin
+      if Param /= Null_PSL_Node then
+         Parameter_Found := True;
+         --  The actual must be available as an HDL expression.
+         Set_In_HDL_Flag (Param, True);
+      end if;
+      return Null_Iir;
+   end Find_Parameter;
+
+   --  Return True iff there is a reference to a PSL parameter in EXPR, and
+   --  mark all the parameters referenced.
+   function Has_Parameter (Expr : Iir) return Boolean is
+   begin
+      Parameter_Found := False;
+      if Get_Kind (Expr) = Iir_Kind_Simple_Name then
+         if Find_Parameter (Expr) /= Null_Iir then
+            raise Internal_Error;
+         end if;
+      else
+         Replace_Names (Expr, Find_Parameter'Access);
+      end if;
+      return Parameter_Found;
+   end Has_Parameter;
+
+   --  Return the actual for NAME, if NAME is a PSL parameter.
+   function Replace_Parameter (Name : Iir) return Iir
+   is
+      Param : constant PSL_Node := Get_Referenced_Parameter (Name);
+      Actual : PSL_Node;
+      Res : Iir;
+   begin
+      if Param = Null_PSL_Node then
+         return Null_Iir;
+      end if;
+      Actual := Get_Actual (Param);
+      case Get_Kind (Actual) is
+         when N_Number =>
+            Res := Create_Iir (Iir_Kind_Integer_Literal);
+            Location_Copy (Res, Name);
+            Set_Value (Res, Int64 (Get_Value (Actual)));
+            Set_Type (Res, Get_Type (Get_Named_Entity (Name)));
+            Set_Expr_Staticness (Res, Locally);
+            return Res;
+         when N_HDL_Expr
+           | N_HDL_Bool =>
+            return Sem_Inst.Copy_Expression (Get_HDL_Node (Actual));
+         when others =>
+            Error_Kind ("replace_parameter", Actual);
+      end case;
+   end Replace_Parameter;
+
+   --  Recompute the staticness of the numeric expression EXPR once the
+   --  parameters have been replaced.
+   procedure Update_Staticness (Expr : Iir) is
+   begin
+      case Get_Kind (Expr) is
+         when Iir_Kinds_Dyadic_Operator =>
+            Update_Staticness (Get_Left (Expr));
+            Update_Staticness (Get_Right (Expr));
+            if Get_Implicit_Definition (Get_Implementation (Expr))
+              in Iir_Predefined_Implicit
+            then
+               Set_Expr_Staticness
+                 (Expr, Min (Get_Expr_Staticness (Get_Left (Expr)),
+                             Get_Expr_Staticness (Get_Right (Expr))));
+            end if;
+         when Iir_Kinds_Monadic_Operator =>
+            Update_Staticness (Get_Operand (Expr));
+            if Get_Implicit_Definition (Get_Implementation (Expr))
+              in Iir_Predefined_Implicit
+            then
+               Set_Expr_Staticness
+                 (Expr, Get_Expr_Staticness (Get_Operand (Expr)));
+            end if;
+         when Iir_Kind_Parenthesis_Expression =>
+            Update_Staticness (Get_Expression (Expr));
+            Set_Expr_Staticness
+              (Expr, Get_Expr_Staticness (Get_Expression (Expr)));
+         when others =>
+            null;
+      end case;
+   end Update_Staticness;
+
+   --  Return the N_Number for static expression EXPR.
+   function Build_Number (Expr : Iir; Origin : PSL_Node) return PSL_Node
+   is
+      Res : PSL_Node;
+      Val : Int64;
+   begin
+      Res := Create_Node (N_Number);
+      Set_Location (Res, Get_Location (Expr));
+      Set_Origin (Res, Origin);
+      if Get_Kind (Expr) /= Iir_Kind_Integer_Literal then
+         --  Overflow.
+         Error_Msg_Sem (+Expr, "invalid number");
+         Val := 0;
+      else
+         Val := Get_Value (Expr);
+         if Val < 0 then
+            Error_Msg_Sem (+Expr, "number cannot be negative");
+            Val := 0;
+         elsif Val > Int64 (Uns32'Last) then
+            Error_Msg_Sem (+Expr, "number is too large");
+            Val := 0;
+         end if;
+      end if;
+      Set_Value (Res, Uns32 (Val));
+      return Res;
+   end Build_Number;
+
+   --  Analyze an expression of any integer type.
+   function Sem_Integer_Expression (Expr : Iir) return Iir
+   is
+      Res : Iir;
+   begin
+      Res := Sem_Expr.Sem_Expression_Wildcard
+        (Expr, Std_Package.Wildcard_Any_Integer_Type);
+      if Res /= Null_Iir
+        and then not Sem_Expr.Is_Expr_Fully_Analyzed (Res)
+      then
+         --  Literals and overloaded operators.
+         Res := Sem_Expr.Sem_Expression_Ov
+           (Res, Std_Package.Integer_Type_Definition);
+      end if;
+      if Res /= Null_Iir and then Is_Error (Get_Type (Res)) then
+         return Null_Iir;
+      end if;
+      return Res;
+   end Sem_Integer_Expression;
+
+   --  Return True during the elaboration of a property.
+   function Has_Eval_HDL_Number return Boolean
+   is
+      use type PSL.Rewrites.Copy_HDL_Acc;
+   begin
+      return PSL.Rewrites.Eval_HDL_Number /= null;
+   end Has_Eval_HDL_Number;
+
+   --  See PSL.Rewrites.Copy_HDL_Actual
+   function Copy_HDL_Actual (N : PSL_Node) return PSL_Node
+   is
+      Expr : Iir;
+      Param : PSL_Node;
+   begin
+      Expr := Get_HDL_Node (N);
+      if not Has_Parameter (Expr) then
+         if Has_Eval_HDL_Number then
+            return PSL.Rewrites.Eval_HDL_Number.all (N);
+         end if;
+         return N;
+      end if;
+
+      Param := Get_Referenced_Parameter (Expr);
+      if Param /= Null_PSL_Node then
+         --  Just a parameter.
+         return Get_Actual (Param);
+      end if;
+
+      Expr := Sem_Inst.Copy_Expression (Expr);
+      Replace_Names (Expr, Replace_Parameter'Access);
+
+      if Get_Kind (Get_Base_Type (Get_Type (Expr)))
+        = Iir_Kind_Integer_Type_Definition
+      then
+         --  This is a number.
+         Update_Staticness (Expr);
+         if Get_Expr_Staticness (Expr) = Locally then
+            Expr := Eval_Expr (Expr);
+         elsif Has_Eval_HDL_Number then
+            return PSL.Rewrites.Eval_HDL_Number.all
+              (PSL.Hash.Get_PSL_Node (HDL_Node (Expr), Get_Location (Expr)));
+         else
+            Error_Msg_Sem (+Expr, "number must be locally static");
+         end if;
+         return Build_Number (Expr, N);
+      else
+         return PSL.Hash.Get_PSL_Node (HDL_Node (Expr), Get_Location (Expr));
+      end if;
+   end Copy_HDL_Actual;
+
+   --  Return True iff the value of number EXPR is not known by analysis.
+   --  PSL parameters are not considered: only their actuals matter.
+   function Is_Elab_Expression (Expr : Iir) return Boolean is
+   begin
+      case Get_Kind (Expr) is
+         when Iir_Kinds_Dyadic_Operator =>
+            return Is_Elab_Expression (Get_Left (Expr))
+              or else Is_Elab_Expression (Get_Right (Expr));
+         when Iir_Kinds_Monadic_Operator =>
+            return Is_Elab_Expression (Get_Operand (Expr));
+         when Iir_Kind_Parenthesis_Expression =>
+            return Is_Elab_Expression (Get_Expression (Expr));
+         when others =>
+            return Get_Referenced_Parameter (Expr) = Null_PSL_Node
+              and then Get_Expr_Staticness (Expr) /= Locally;
+      end case;
+   end Is_Elab_Expression;
+
+   --  See PSL.Rewrites.Is_Elab_Number
+   function Is_Elab_Number (N : PSL_Node) return Boolean
+   is
+      Expr : constant Iir := Get_HDL_Node (N);
+      Expr_Type : Iir;
+   begin
+      Expr_Type := Get_Type (Expr);
+      if Expr_Type = Null_Iir
+        or else Sem_Names.Is_Overload_List (Expr_Type)
+        or else (Get_Kind (Get_Base_Type (Expr_Type))
+                   /= Iir_Kind_Integer_Type_Definition)
+      then
+         --  Error or not a number.
+         return False;
+      end if;
+      return Is_Elab_Expression (Expr);
+   end Is_Elab_Number;
+
+   --  Identifier and value of the current replicator.
+   Forall_Id : Name_Id;
+   Forall_Is_Bool : Boolean;
+   Forall_Value : Int64;
+
+   function Replace_Forall_Name (Name : Iir) return Iir
+   is
+      Res : Iir;
+   begin
+      if Get_Identifier (Name) /= Forall_Id then
+         return Null_Iir;
+      end if;
+      if Forall_Is_Bool then
+         if Forall_Value = 0 then
+            return Build_Simple_Name (Std_Package.Boolean_False, Name);
+         else
+            return Build_Simple_Name (Std_Package.Boolean_True, Name);
+         end if;
+      else
+         Res := Create_Iir (Iir_Kind_Integer_Literal);
+         Location_Copy (Res, Name);
+         Set_Value (Res, Forall_Value);
+         return Res;
+      end if;
+   end Replace_Forall_Name;
+
+   --  Copy an HDL expression not yet analyzed, and replace the identifier of
+   --  the current replicator by its value.
+   function Copy_Forall_HDL (N : PSL_Node) return PSL_Node
+   is
+      Expr : Iir;
+      Repl : Iir;
+      Res : PSL_Node;
+   begin
+      Expr := Sem_Inst.Copy_Expression (Get_HDL_Node (N));
+      Repl := Null_Iir;
+      if Get_Kind (Expr) = Iir_Kind_Simple_Name then
+         Repl := Replace_Forall_Name (Expr);
+      end if;
+      if Repl /= Null_Iir then
+         Expr := Repl;
+      else
+         Replace_Names (Expr, Replace_Forall_Name'Access);
+      end if;
+      Res := Create_Node (N_HDL_Expr);
+      Set_Location (Res, Get_Location (N));
+      Set_HDL_Node (Res, HDL_Node (Expr));
+      return Res;
+   end Copy_Forall_HDL;
 
    --  Convert VHDL and/or/not nodes to PSL nodes.
    function Convert_Bool (Expr : Iir) return PSL_Node;
@@ -300,6 +696,13 @@ package body Vhdl.Sem_Psl is
                N : PSL_Node;
             begin
                Name := Get_Named_Entity (Expr);
+               if Name /= Null_Iir
+                 and then Get_Kind (Name) = Iir_Kind_Psl_Boolean_Parameter
+               then
+                  --  Keep parameters visible in the PSL tree, so that they
+                  --  can be replaced by the actual.
+                  return Get_Psl_Declaration (Name);
+               end if;
                if Name /= Null_Iir then
                   Hnode := PSL.Hash.Get_PSL_Node
                     (HDL_Node (Name), Get_Location (Name));
@@ -310,11 +713,22 @@ package body Vhdl.Sem_Psl is
                   return N;
                end if;
             end;
+         when Iir_Kind_Parenthesis_Expression =>
+            --  Look for parameters within the parentheses.
+            if In_Parameterized_Decl
+              and then Is_Psl_Boolean_Expr (Get_Expression (Expr))
+            then
+               return Convert_Bool (Get_Expression (Expr));
+            end if;
          when others =>
             null;
       end case;
 
       --  Default.
+      if In_Parameterized_Decl and then Has_Parameter (Expr) then
+         --  Parameters are replaced when the declaration is instantiated.
+         null;
+      end if;
       return PSL.Hash.Get_PSL_Node (HDL_Node (Expr), Get_Location (Expr));
    end Convert_Bool;
 
@@ -427,6 +841,7 @@ package body Vhdl.Sem_Psl is
             case Get_Kind (Res) is
                when N_Sequence_Instance
                  | N_Property_Instance
+                 | N_Const_Parameter
                  | N_Sequence_Parameter
                  | N_Property_Parameter
                  | N_Endpoint_Instance =>
@@ -483,8 +898,6 @@ package body Vhdl.Sem_Psl is
 
    function Sem_Number (N : PSL_Node) return PSL_Node
    is
-      use Vhdl.Sem_Expr;
-      use Vhdl.Std_Package;
    begin
       case Get_Kind (N) is
          when N_Inf
@@ -494,32 +907,42 @@ package body Vhdl.Sem_Psl is
             declare
                N2 : PSL_Node;
                Expr : Iir;
-               Val : Int64;
+               Ent : Iir;
             begin
                Expr := Get_HDL_Node (N);
-               Expr := Sem_Expression_Wildcard
-                 (Expr, Wildcard_Any_Integer_Type);
-               if Sem_Names.Is_Overload_List (Get_Type (Expr)) then
-                  --  Resolve operators between universal integer literals.
-                  Expr := Sem_Expression
-                    (Expr, Universal_Integer_Type_Definition);
-                  if Expr = Null_Iir then
-                     return N;
+               if Get_Kind (Expr) = Iir_Kind_Simple_Name then
+                  Sem_Names.Sem_Name (Expr);
+                  Ent := Get_Named_Entity (Expr);
+                  if Ent /= Null_Iir
+                    and then Get_Kind (Ent) = Iir_Kind_Psl_Boolean_Parameter
+                    and then (Get_Kind (Get_Psl_Declaration (Ent))
+                                = N_Const_Parameter)
+                  then
+                     return Get_Psl_Declaration (Ent);
                   end if;
                end if;
-               Expr := Eval_Expr (Expr);
-               Set_HDL_Node (N, Expr);
+               Expr := Sem_Integer_Expression (Expr);
+               if Expr = Null_Iir then
+                  return N;
+               end if;
+               if In_Parameterized_Decl and then Has_Parameter (Expr) then
+                  --  Will be evaluated when instantiated.
+                  Set_HDL_Node (N, HDL_Node (Expr));
+                  return N;
+               end if;
+               case Get_Expr_Staticness (Expr) is
+                  when Locally =>
+                     Expr := Eval_Expr (Expr);
+                  when Globally =>
+                     --  The value is known once elaborated.
+                     null;
+                  when others =>
+                     Error_Msg_Sem (+Expr, "number must be static");
+               end case;
+               Set_HDL_Node (N, HDL_Node (Expr));
 
                if Get_Expr_Staticness (Expr) = Locally then
-                  N2 := Create_Node (N_Number);
-                  Set_Location (N2, Get_Location (Expr));
-                  Set_Origin (N2, N);
-                  Val := Get_Value (Expr);
-                  if Val < 0 or else Val > Int64 (Uns32'Last) then
-                     Error_Msg_Sem (+N, "number is too large");
-                     Val := 0;
-                  end if;
-                  Set_Value (N2, Uns32 (Val));
+                  N2 := Build_Number (Expr, N);
 
                   return N2;
                else
@@ -632,6 +1055,10 @@ package body Vhdl.Sem_Psl is
                  | N_Boolean_Parameter
                  | N_Booleans =>
                   null;
+               when N_Property_Parameter
+                 | N_Const_Parameter =>
+                  Error_Msg_Sem
+                    (+Res, "parameter not allowed in PSL sequence");
                when N_Property_Instance =>
                   Error_Msg_Sem
                     (+Res, "property instance not allowed in PSL sequence");
@@ -646,6 +1073,260 @@ package body Vhdl.Sem_Psl is
 
    function Sem_Property (Prop : PSL_Node; Top : Boolean := False)
                          return PSL_Node;
+
+   --  Extract the clock from PROP.
+   procedure Extract_Clock (Prop : in out PSL_Node; Clk : out PSL_Node);
+
+   --  Used by Uses_Forall_Id.
+   Searched_Id : Name_Id;
+   Searched_Found : Boolean;
+
+   function Search_Forall_Name (Name : Iir) return Iir is
+   begin
+      if Get_Identifier (Name) = Searched_Id then
+         Searched_Found := True;
+      end if;
+      return Null_Iir;
+   end Search_Forall_Name;
+
+   --  Return True iff ID is used in N, a boolean not yet analyzed.
+   function Uses_Forall_Id (N : PSL_Node; Id : Name_Id) return Boolean is
+   begin
+      case Get_Kind (N) is
+         when N_HDL_Expr =>
+            declare
+               Expr : constant Iir := Get_HDL_Node (N);
+            begin
+               if Get_Kind (Expr) = Iir_Kind_Simple_Name then
+                  return Get_Identifier (Expr) = Id;
+               end if;
+               Searched_Id := Id;
+               Searched_Found := False;
+               Replace_Names (Expr, Search_Forall_Name'Access);
+               return Searched_Found;
+            end;
+         when N_And_Bool
+           | N_Or_Bool =>
+            return Uses_Forall_Id (Get_Left (N), Id)
+              or else Uses_Forall_Id (Get_Right (N), Id);
+         when N_Not_Bool
+           | N_Paren_Bool =>
+            return Uses_Forall_Id (Get_Boolean (N), Id);
+         when others =>
+            --  Be conservative.
+            return True;
+      end case;
+   end Uses_Forall_Id;
+
+   --  Expand replicated property PROP.
+   function Sem_Forall (Prop : PSL_Node; Top : Boolean) return PSL_Node
+   is
+      --  The property is copied for each value, so avoid mistakes.
+      Max_Copies : constant := 4096;
+
+      Prev_Clock : constant PSL_Node := Current_Clock;
+      Id : constant Name_Id := Get_Identifier (Prop);
+      Nbr_Copies : Natural;
+      Orig : PSL_Node;
+      Clk : PSL_Node;
+      Res : PSL_Node;
+
+      --  Return False in case of error.
+      function Add_Copy (Is_Bool : Boolean; Val : Int64) return Boolean
+      is
+         Prev_Errors : constant Natural := Nbr_Errors;
+         El : PSL_Node;
+         N : PSL_Node;
+      begin
+         Nbr_Copies := Nbr_Copies + 1;
+         if Nbr_Copies > Max_Copies then
+            Error_Msg_Sem (+Prop, "too many values in the forall value set");
+            return False;
+         end if;
+
+         --  Note: these variables are modified by inner replicators.
+         Forall_Id := Id;
+         Forall_Is_Bool := Is_Bool;
+         Forall_Value := Val;
+         El := PSL.Rewrites.Copy_Unanalyzed (Orig, Copy_Forall_HDL'Access, Id);
+         El := Sem_Property (El);
+
+         if Res = Null_PSL_Node then
+            Res := El;
+         else
+            if Get_Psl_Type (Res) = Type_Boolean
+              and then Get_Psl_Type (El) = Type_Boolean
+            then
+               N := Create_Node (N_And_Bool);
+            else
+               N := Create_Node (N_And_Prop);
+            end if;
+            Set_Location (N, Get_Location (Prop));
+            Set_Left (N, Res);
+            Set_Right (N, El);
+            Res := N;
+         end if;
+
+         --  Report errors only once.
+         return Nbr_Errors = Prev_Errors;
+      end Add_Copy;
+
+      function Eval_Bound (N : PSL_Node; Val : out Int64) return Boolean
+      is
+         Expr : Iir;
+      begin
+         Val := 0;
+         Expr := Sem_Integer_Expression (Get_HDL_Node (N));
+         if Expr = Null_Iir then
+            return False;
+         end if;
+         if Get_Expr_Staticness (Expr) /= Locally then
+            Error_Msg_Sem (+N, "value of forall must be locally static");
+            return False;
+         end if;
+         Expr := Eval_Expr (Expr);
+         if Get_Kind (Expr) /= Iir_Kind_Integer_Literal then
+            Error_Msg_Sem (+N, "invalid value for forall");
+            return False;
+         end if;
+         Val := Get_Value (Expr);
+         return True;
+      end Eval_Bound;
+
+      --  Check the clock or the abort condition COND is the same for all the
+      --  copies.
+      function Is_Common (Cond : PSL_Node) return Boolean
+      is
+         N : PSL_Node;
+      begin
+         N := Prop;
+         while Get_Kind (N) = N_Forall loop
+            if Uses_Forall_Id (Cond, Get_Identifier (N)) then
+               return False;
+            end if;
+            N := Get_Property (N);
+         end loop;
+         return True;
+      end Is_Common;
+
+      Assoc : PSL_Node;
+      Rng : PSL_Node;
+      Inner : PSL_Node;
+      Body_Prop : PSL_Node;
+      Child : PSL_Node;
+      Always : PSL_Node;
+      Abort_Prop : PSL_Node;
+      Lo, Hi : Int64;
+      Ok : Boolean;
+   begin
+      Nbr_Copies := 0;
+      Res := Null_PSL_Node;
+
+      --  Extract the operators common to all the copies from the body of the
+      --  innermost replicator (for them, there is nothing left to extract):
+      --    forall i in S: always (P (i) abort B) @C
+      --      -->  always ((P (S1) and P (S2) ...) abort B) @C
+      --  This is not an optimization: clocks and asynchronous aborts are
+      --  handled only at the outermost level of a property.
+      Inner := Prop;
+      while Get_Kind (Get_Property (Inner)) = N_Forall loop
+         Inner := Get_Property (Inner);
+      end loop;
+      Body_Prop := Get_Property (Inner);
+
+      Extract_Clock (Body_Prop, Clk);
+      if Clk /= Null_PSL_Node and then not Is_Common (Clk) then
+         Error_Msg_Sem (+Clk, "clock cannot depend on a forall identifier");
+         return True_Node;
+      end if;
+
+      Always := Null_PSL_Node;
+      Abort_Prop := Null_PSL_Node;
+      if Get_Kind (Body_Prop) = N_Always then
+         Always := Body_Prop;
+         Body_Prop := Get_Property (Always);
+         Child := Body_Prop;
+         while Get_Kind (Child) = N_Paren_Prop loop
+            Child := Get_Property (Child);
+         end loop;
+         case Get_Kind (Child) is
+            when N_Abort
+              | N_Async_Abort
+              | N_Sync_Abort =>
+               if Is_Common (Get_Boolean (Child)) then
+                  Abort_Prop := Child;
+                  Body_Prop := Get_Property (Child);
+               elsif Get_Kind (Child) /= N_Sync_Abort then
+                  Error_Msg_Sem
+                    (+Child,
+                     "abort condition cannot depend on a forall identifier");
+                  return True_Node;
+               end if;
+            when others =>
+               null;
+         end case;
+      end if;
+      Set_Property (Inner, Body_Prop);
+      Orig := Get_Property (Prop);
+
+      if Clk /= Null_PSL_Node then
+         Clk := Sem_Boolean (Clk);
+         Current_Clock := Clk;
+         if not Top then
+            Error_Msg_Sem (+Prop, "inner clock event not supported");
+         end if;
+      end if;
+
+      Assoc := Get_Association_Chain (Prop);
+      if Assoc = Null_PSL_Node then
+         Ok := Add_Copy (True, 0) and then Add_Copy (True, 1);
+      else
+         Ok := True;
+         while Ok and then Assoc /= Null_PSL_Node loop
+            Rng := Get_Actual (Assoc);
+            Ok := Eval_Bound (Get_Low_Bound (Rng), Lo);
+            Hi := Lo;
+            if Ok and then Get_High_Bound (Rng) /= Null_PSL_Node then
+               Ok := Eval_Bound (Get_High_Bound (Rng), Hi);
+               if Ok and then Hi < Lo then
+                  Error_Msg_Sem (+Rng, "empty range in forall value set");
+                  Ok := False;
+               end if;
+            end if;
+            while Ok and then Lo <= Hi loop
+               Ok := Add_Copy (False, Lo);
+               Lo := Lo + 1;
+            end loop;
+            Assoc := Get_Chain (Assoc);
+         end loop;
+      end if;
+
+      if Res = Null_PSL_Node then
+         --  Always after an error.
+         Current_Clock := Prev_Clock;
+         return True_Node;
+      end if;
+
+      if Abort_Prop /= Null_PSL_Node then
+         Set_Property (Abort_Prop, Res);
+         Sem_Boolean (Abort_Prop);
+         Res := Abort_Prop;
+      end if;
+      if Always /= Null_PSL_Node then
+         Set_Property (Always, Res);
+         Res := Always;
+      end if;
+      Current_Clock := Prev_Clock;
+
+      if Clk /= Null_PSL_Node then
+         Rng := Create_Node (N_Clock_Event);
+         Set_Location (Rng, Get_Location (Prop));
+         Set_Boolean (Rng, Clk);
+         Set_Property (Rng, Res);
+         Res := Rng;
+      end if;
+      return Res;
+   end Sem_Forall;
 
    procedure Sem_Property (N : PSL_Node; Top : Boolean := False)
    is
@@ -761,6 +1442,8 @@ package body Vhdl.Sem_Psl is
             Set_Sequence (Prop, Res);
             Sem_Property (Prop);
             return Prop;
+         when N_Forall =>
+            return Sem_Forall (Prop, Top);
          when N_Paren_Prop =>
             declare
                Op : PSL_Node;
@@ -779,7 +1462,7 @@ package body Vhdl.Sem_Psl is
             Sem_Property (Prop);
             return Prop;
          when N_Next_A | N_Next_E =>
-            --  FIXME: range.
+            Sem_Range (Prop);
             Sem_Property (Prop);
             return Prop;
          when N_Next_Event =>
@@ -788,12 +1471,15 @@ package body Vhdl.Sem_Psl is
             Sem_Property (Prop);
             return Prop;
          when N_Next_Event_A | N_Next_Event_E =>
-            --  FIXME: range.
+            Sem_Range (Prop);
             Sem_Boolean (Prop);
             Sem_Property (Prop);
             return Prop;
          when N_HDL_Expr =>
             Res := Sem_Hdl_Expr (Prop);
+            if Get_Kind (Res) = N_Const_Parameter then
+               Error_Msg_Sem (+Res, "property expected");
+            end if;
             if not Top and then Get_Kind (Res) = N_Property_Instance then
                declare
                   Decl : constant PSL_Node := Get_Declaration (Res);
@@ -812,7 +1498,6 @@ package body Vhdl.Sem_Psl is
       end case;
    end Sem_Property;
 
-   --  Extract the clock from PROP.
    procedure Extract_Clock (Prop : in out PSL_Node; Clk : out PSL_Node)
    is
       Child : PSL_Node;
@@ -879,6 +1564,12 @@ package body Vhdl.Sem_Psl is
          if Get_Kind (Formal) = N_Boolean_Parameter then
             El := Create_Iir (Iir_Kind_Psl_Boolean_Parameter);
             Set_Type (El, Std_Package.Boolean_Type_Definition);
+            Set_Expr_Staticness (El, None);
+         elsif Get_Kind (Formal) = N_Const_Parameter then
+            --  Also an expression.
+            El := Create_Iir (Iir_Kind_Psl_Boolean_Parameter);
+            Set_Type (El, Std_Package.Integer_Subtype_Definition);
+            Set_Expr_Staticness (El, None);
          else
             El := Create_Iir (Iir_Kind_Psl_Declaration);
          end if;
@@ -892,6 +1583,8 @@ package body Vhdl.Sem_Psl is
 
          Formal := Get_Chain (Formal);
       end loop;
+
+      In_Parameterized_Decl := Get_Parameter_List (Decl) /= Null_PSL_Node;
 
       case Get_Kind (Decl) is
          when N_Property_Declaration =>
@@ -913,6 +1606,16 @@ package body Vhdl.Sem_Psl is
          when others =>
             Error_Kind ("sem_psl_declaration", Decl);
       end case;
+      In_Parameterized_Decl := False;
+      if Errorout.Nbr_Errors = 0 then
+         Set_Elab_Flag (Decl, PSL.Rewrites.Need_Elaboration (Prop));
+         if Get_Elab_Flag (Decl)
+           and then Get_Kind (Decl) = N_Endpoint_Declaration
+         then
+            Error_Msg_Sem
+              (+Stmt, "numbers in an endpoint must be locally static");
+         end if;
+      end if;
       Set_Visible_Flag (Stmt, True);
 
       Close_Declarative_Region;
@@ -939,6 +1642,13 @@ package body Vhdl.Sem_Psl is
       Set_Sequence (Decl, Prop);
 
       PSL.Subsets.Check_Simple (Prop);
+
+      if Errorout.Nbr_Errors = 0
+        and then PSL.Rewrites.Need_Elaboration (Prop)
+      then
+         Error_Msg_Sem
+           (+Stmt, "numbers in an endpoint must be locally static");
+      end if;
 
       --  Endpoints are considered as an HDL declaration and must have a
       --  type.
@@ -1315,20 +2025,48 @@ package body Vhdl.Sem_Psl is
             Error_Msg_Sem (+Name, "not enough association");
             exit;
          end if;
+         Psl_Actual := Null_PSL_Node;
          if Get_Kind (Assoc) /= Iir_Kind_Association_Element_By_Expression then
             Error_Msg_Sem
               (+Assoc, "open or individual association not allowed");
          elsif Get_Formal (Assoc) /= Null_Iir then
             Error_Msg_Sem (+Assoc, "named association not allowed in psl");
          else
+            --  FIXME: only VHDL expressions are parsed.  So the actual for a
+            --  sequence or a property is either a boolean expression or the
+            --  name of a declaration.
             Actual := Get_Actual (Assoc);
-            --  FIXME: currently only boolean are parsed.
-            Actual := Sem_Expr.Sem_Expression (Actual, Null_Iir);
-            if Get_Kind (Actual) in Iir_Kinds_Name then
-               Actual := Get_Named_Entity (Actual);
-            end if;
-            Psl_Actual := PSL.Hash.Get_PSL_Node
-              (HDL_Node (Actual), Get_Location (Actual));
+            Psl_Actual := Create_Node (N_HDL_Expr);
+            Set_Location (Psl_Actual, Get_Location (Actual));
+            Set_HDL_Node (Psl_Actual, HDL_Node (Actual));
+            case Get_Kind (Formal) is
+               when N_Boolean_Parameter =>
+                  if Get_In_HDL_Flag (Formal) then
+                     --  The parameter is used within an HDL expression, so
+                     --  the actual must be a true HDL boolean.  A bit or a
+                     --  std_ulogic is converted by the condition operator.
+                     Actual := Sem_Expr.Sem_Condition (Actual);
+                     if Actual /= Null_Iir then
+                        if In_Parameterized_Decl
+                          and then Has_Parameter (Actual)
+                        then
+                           null;
+                        end if;
+                        Psl_Actual := PSL.Hash.Get_PSL_Node
+                          (HDL_Node (Actual), Get_Location (Actual));
+                     end if;
+                  else
+                     Psl_Actual := Sem_Boolean (Psl_Actual);
+                  end if;
+               when N_Const_Parameter =>
+                  Psl_Actual := Sem_Number (Psl_Actual);
+               when N_Sequence_Parameter =>
+                  Psl_Actual := Sem_Sequence (Psl_Actual);
+               when N_Property_Parameter =>
+                  Psl_Actual := Sem_Property (Psl_Actual);
+               when others =>
+                  Error_Kind ("sem_psl_instance_name", Formal);
+            end case;
          end if;
 
          Assoc2 := Create_Node (N_Actual);
@@ -1583,4 +2321,7 @@ package body Vhdl.Sem_Psl is
       end if;
    end Sem_Psl_Verification_Unit;
 
+begin
+   PSL.Rewrites.Copy_HDL_Actual := Copy_HDL_Actual'Access;
+   PSL.Rewrites.Is_Elab_Number := Is_Elab_Number'Access;
 end Vhdl.Sem_Psl;

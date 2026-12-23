@@ -1217,6 +1217,8 @@ package body Vhdl.Scanner is
                Current_Token := Tok_Onehot;
             when Name_Onehot0 =>
                Current_Token := Tok_Onehot0;
+            when Name_Forall =>
+               Current_Token := Tok_Forall;
             when Name_Countones =>
                Current_Token := Tok_Countones;
             when Name_Isunknown =>

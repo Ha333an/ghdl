@@ -26,17 +26,20 @@ with Std_Names;
 with Errorout; use Errorout;
 with Simple_IO;
 
+with Vhdl.Types;
 with Vhdl.Errors; use Vhdl.Errors;
 with Vhdl.Sem_Expr;
 with Vhdl.Sem_Inst;
 with Vhdl.Utils; use Vhdl.Utils;
 with Vhdl.Std_Package;
 with Vhdl.Evaluation;
+with Vhdl.Canon;
 with Vhdl.Ieee.Std_Logic_1164;
 
 with PSL.Types;
 with PSL.Nodes;
 with PSL.Subsets;
+with PSL.Rewrites;
 with PSL.NFAs;
 
 with Elab.Memtype; use Elab.Memtype;
@@ -4869,6 +4872,74 @@ package body Synth.Vhdl_Stmts is
       return Res;
    end Synth_Psl_Not_Final;
 
+   --  Instance used by Eval_Psl_Number.
+   Psl_Elab_Inst : Synth_Instance_Acc := null;
+
+   --  See PSL.Rewrites.Eval_HDL_Number.
+   function Eval_Psl_Number (N : PSL.Types.PSL_Node) return PSL.Types.PSL_Node
+   is
+      use PSL.Types;
+      use PSL.Nodes;
+      Expr : constant Vhdl.Types.Vhdl_Node := Get_HDL_Node (N);
+      Marker : Mark_Type;
+      Val : Valtyp;
+      Num : Int64;
+      Res : PSL_Node;
+   begin
+      if Get_Kind (Get_Base_Type (Get_Type (Expr)))
+        /= Iir_Kind_Integer_Type_Definition
+      then
+         --  Not a number.
+         return N;
+      end if;
+
+      Mark_Expr_Pool (Marker);
+      Val := Synth_Expression (Psl_Elab_Inst, Expr);
+      if Val = No_Valtyp then
+         --  Error already reported.
+         Num := 1;
+      elsif not Is_Static (Val.Val) then
+         Error_Msg_Synth (Psl_Elab_Inst, Expr, "number must be static");
+         Num := 1;
+      else
+         Num := Read_Discrete (Val);
+         if Num < 0 then
+            Error_Msg_Synth
+              (Psl_Elab_Inst, Expr, "number cannot be negative");
+            Num := 1;
+         elsif Num > Int64 (Uns32'Last) then
+            Error_Msg_Synth (Psl_Elab_Inst, Expr, "number is too large");
+            Num := 1;
+         end if;
+      end if;
+      Release_Expr_Pool (Marker);
+
+      Res := Create_Node (N_Number);
+      Set_Location (Res, Get_Location (N));
+      Set_Value (Res, Uns32 (Num));
+      return Res;
+   end Eval_Psl_Number;
+
+   --  If the property of STMT depends on generics, build the NFA for SYN_INST.
+   --  Return True if so; the NFA must then be removed after use, as it is
+   --  valid only for this instance.
+   function Elab_Psl_NFA
+     (Syn_Inst : Synth_Instance_Acc; Stmt : Node) return Boolean
+   is
+      use PSL.Types;
+   begin
+      if Get_PSL_NFA (Stmt) /= Null_PSL_NFA then
+         return False;
+      end if;
+      Instance_Pool := Proc_Pool'Access;
+      Psl_Elab_Inst := Syn_Inst;
+      PSL.Rewrites.Eval_HDL_Number := Eval_Psl_Number'Access;
+      Vhdl.Canon.Elab_Psl_Directive (Stmt);
+      PSL.Rewrites.Eval_HDL_Number := null;
+      Psl_Elab_Inst := null;
+      return True;
+   end Elab_Psl_NFA;
+
    procedure Synth_Psl_Restrict_Directive
      (Syn_Inst : Synth_Instance_Acc; Stmt : Node)
    is
@@ -4876,6 +4947,7 @@ package body Synth.Vhdl_Stmts is
       Next_States : Net;
       Res : Net;
       Inst : Instance;
+      Elab : Boolean;
    begin
       if not Flags.Flag_Formal then
          return;
@@ -4884,6 +4956,7 @@ package body Synth.Vhdl_Stmts is
       --  Build assume gate.
       --  Note: for synthesis, we assume the next state will be correct.
       --  (If we assume on States, then the first cycle is ignored).
+      Elab := Elab_Psl_NFA (Syn_Inst, Stmt);
       Synth_Psl_Dff (Syn_Inst, Stmt, Next_States);
       if Next_States /= No_Net then
          --  The restriction holds as long as there is a 1 in the NFA state.
@@ -4891,6 +4964,9 @@ package body Synth.Vhdl_Stmts is
          Set_Location (Res, Stmt);
          Inst := Build_Assume (Ctxt, Synth_Label (Syn_Inst, Stmt), Res);
          Set_Location (Inst, Get_Location (Stmt));
+      end if;
+      if Elab then
+         Set_PSL_NFA (Stmt, PSL.Types.Null_PSL_NFA);
       end if;
    end Synth_Psl_Restrict_Directive;
 
@@ -4900,6 +4976,7 @@ package body Synth.Vhdl_Stmts is
       Next_States : Net;
       Res : Net;
       Inst : Instance;
+      Elab : Boolean;
    begin
       if not Flags.Flag_Formal then
          return;
@@ -4908,6 +4985,7 @@ package body Synth.Vhdl_Stmts is
       --  Build cover gate.
       --  Note: for synthesis, we assume the next state will be correct.
       --  (If we assume on States, then the first cycle is ignored).
+      Elab := Elab_Psl_NFA (Syn_Inst, Stmt);
       Synth_Psl_Dff (Syn_Inst, Stmt, Next_States);
       if Next_States /= No_Net then
          --  The sequence is covered as soon as the final state is reached.
@@ -4915,6 +4993,9 @@ package body Synth.Vhdl_Stmts is
          Inst := Build_Cover
            (Get_Build (Syn_Inst), Synth_Label (Syn_Inst, Stmt), Res);
          Set_Location (Inst, Get_Location (Stmt));
+      end if;
+      if Elab then
+         Set_PSL_NFA (Stmt, PSL.Types.Null_PSL_NFA);
       end if;
    end Synth_Psl_Cover_Directive;
 
@@ -4924,6 +5005,7 @@ package body Synth.Vhdl_Stmts is
       Ctxt : constant Context_Acc := Get_Build (Syn_Inst);
       Next_States : Net;
       Inst : Instance;
+      Elab : Boolean;
    begin
       if not Flags.Flag_Formal then
          return;
@@ -4932,12 +5014,16 @@ package body Synth.Vhdl_Stmts is
       --  Build assume gate.
       --  Note: for synthesis, we assume the next state will be correct.
       --  (If we assume on States, then the first cycle is ignored).
+      Elab := Elab_Psl_NFA (Syn_Inst, Stmt);
       Synth_Psl_Dff (Syn_Inst, Stmt, Next_States);
       if Next_States /= No_Net then
          Inst := Build_Assume
            (Ctxt, Synth_Label (Syn_Inst, Stmt),
             Synth_Psl_Not_Final (Syn_Inst, Stmt, Next_States));
          Set_Location (Inst, Get_Location (Stmt));
+      end if;
+      if Elab then
+         Set_PSL_NFA (Stmt, PSL.Types.Null_PSL_NFA);
       end if;
    end Synth_Psl_Assume_Directive;
 
@@ -4947,13 +5033,13 @@ package body Synth.Vhdl_Stmts is
       use PSL.Types;
       use PSL.NFAs;
       Ctxt : constant Context_Acc := Get_Build (Syn_Inst);
-      NFA : constant PSL_NFA := Get_PSL_NFA (Stmt);
       Loc : constant Location_Type := Get_Location (Stmt);
       Active : NFA_State;
       Next_States : Net;
       Active_Bit : Net;
       Inst : Instance;
       Lab : Sname;
+      Elab : Boolean;
    begin
       if not Flags.Flag_Formal then
          return;
@@ -4962,8 +5048,12 @@ package body Synth.Vhdl_Stmts is
       --  Build assert gate.
       --  Note: for synthesis, we assume the next state will be correct.
       --  (If we assert on States, then the first cycle is ignored).
+      Elab := Elab_Psl_NFA (Syn_Inst, Stmt);
       Synth_Psl_Dff (Syn_Inst, Stmt, Next_States);
       if Next_States = No_Net then
+         if Elab then
+            Set_PSL_NFA (Stmt, Null_PSL_NFA);
+         end if;
          return;
       end if;
       Lab := Synth_Label (Syn_Inst, Stmt);
@@ -4974,7 +5064,7 @@ package body Synth.Vhdl_Stmts is
 
       --  Also add a cover gate to cover assertion activation.
       if Flags.Flag_Assert_Cover then
-         Active := Get_Active_State (NFA);
+         Active := Get_Active_State (Get_PSL_NFA (Stmt));
          if Active /= No_State then
             if Lab /= No_Sname then
                Lab := New_Sname_User (Std_Names.Name_Cover, Lab);
@@ -4985,6 +5075,9 @@ package body Synth.Vhdl_Stmts is
             Inst := Build_Assert_Cover (Get_Build (Syn_Inst), Lab, Active_Bit);
             Set_Location (Inst, Loc);
          end if;
+      end if;
+      if Elab then
+         Set_PSL_NFA (Stmt, Null_PSL_NFA);
       end if;
    end Synth_Psl_Assert_Directive;
 

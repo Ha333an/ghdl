@@ -59,6 +59,10 @@ package Vhdl.Sem_Inst is
    --  Deep copy of ORIG.  Doesn't change location.
    function Copy_Tree (Orig : Iir) return Iir;
 
+   --  Deep copy of expression EXPR, which can be analyzed or not.  The
+   --  origin of the nodes is not set, and they can be freed.
+   function Copy_Expression (Expr : Iir) return Iir;
+
    --  Like Get_Subprogram_Body, but also works for instances, where
    --  instantiated nodes have no bodies.
    --  See comment about Get/Set_Subprogram_body in vhdl-nodes.

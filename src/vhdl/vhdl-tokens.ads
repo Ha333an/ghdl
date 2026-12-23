@@ -321,7 +321,9 @@ package Vhdl.Tokens is
       Tok_Onehot,
       Tok_Onehot0,
       Tok_Countones,
-      Tok_Isunknown
+      Tok_Isunknown,
+
+      Tok_Forall
      );
 
    --  To ease interfacing

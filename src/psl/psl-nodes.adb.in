@@ -357,6 +357,7 @@ package body PSL.Nodes is
             | N_Sync_Abort
             | N_Strong
             | N_Property_Parameter
+            | N_Forall
             | N_Property_Instance =>
             return Type_Property;
          when N_Braced_SERE
@@ -405,6 +406,7 @@ package body PSL.Nodes is
             | N_Endpoint_Declaration
             | N_Property_Declaration
             | N_Actual
+            | N_Value_Range
             | N_Name_Decl
             | N_Error
             | N_EOS =>

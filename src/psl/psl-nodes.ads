@@ -44,6 +44,9 @@ package PSL.Nodes is
       N_Property_Instance,
       N_Actual,
 
+      --  Element of the value set of a replicator.
+      N_Value_Range,
+
       N_Clock_Event,
 
       --  Properties
@@ -69,6 +72,7 @@ package PSL.Nodes is
       N_Or_Prop,
       N_And_Prop,
       N_Paren_Prop,
+      N_Forall,
 
       --  Sequences/SERE.
       N_Braced_SERE,
@@ -182,6 +186,8 @@ package PSL.Nodes is
    --
    --   Get/Set_Property (Field4)
    --
+   --   Get/Set_Elab_Flag (Flag1)
+   --
    --   Get/Set_Parameter_List (Field5)
 
    -- N_Sequence_Declaration (Short)
@@ -192,6 +198,8 @@ package PSL.Nodes is
    --   Get/Set_Chain (Field2)
    --
    --   Get/Set_Sequence (Field3)
+   --
+   --   Get/Set_Elab_Flag (Flag1)
    --
    --   Get/Set_Parameter_List (Field5)
 
@@ -208,6 +216,9 @@ package PSL.Nodes is
    --   Get/Set_Actual (Field3)
    --
    --   Get/Set_Has_Identifier_List (Flag1)
+   --
+   --  --  True if a boolean parameter is used within an HDL expression.
+   --   Get/Set_In_HDL_Flag (Flag2)
 
    -- N_Sequence_Instance (Short)
    -- N_Endpoint_Instance (Short)
@@ -224,6 +235,13 @@ package PSL.Nodes is
    --   Get/Set_Actual (Field3)
    --
    --   Get/Set_Formal (Field4)
+
+   -- N_Value_Range (Short)
+   --
+   --   Get/Set_Low_Bound (Field1)
+   --
+   --  Null_Node for a single value.
+   --   Get/Set_High_Bound (Field2)
 
    -- N_Clock_Event (Short)
    --
@@ -358,6 +376,17 @@ package PSL.Nodes is
    --   Get/Set_Right (Field2)
 
    -- N_Paren_Prop (Short)
+   --
+   --   Get/Set_Property (Field4)
+
+   -- N_Forall (Short)
+   --  Replicator.  Expanded during analysis.
+   --
+   --   Get/Set_Identifier (Field1)
+   --
+   --  Value set: chain of N_Actual whose actual is a N_Value_Range.
+   --  Null_Node for boolean.
+   --   Get/Set_Association_Chain (Field2)
    --
    --   Get/Set_Property (Field4)
 
@@ -573,6 +602,16 @@ package PSL.Nodes is
    --  Field: Flag2
    function Get_Inclusive_Flag (N : Node) return Boolean;
    procedure Set_Inclusive_Flag (N : Node; B : Boolean);
+
+   --  Set on a declaration that contains numbers which are known only once
+   --  the design is elaborated (like generics).
+   --  Field: Flag1
+   function Get_Elab_Flag (N : Node) return Boolean;
+   procedure Set_Elab_Flag (N : Node; Flag : Boolean);
+
+   --  Field: Flag2
+   function Get_In_HDL_Flag (N : Node) return Boolean;
+   procedure Set_In_HDL_Flag (N : Node; B : Boolean);
 
    --  Field: Flag1
    function Get_Has_Identifier_List (N : Node) return Boolean;
