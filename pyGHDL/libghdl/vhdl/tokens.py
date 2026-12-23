@@ -251,3 +251,5 @@ class Tok(IntEnum):
     Rose = 229
     Onehot = 230
     Onehot0 = 231
+    Countones = 232
+    Isunknown = 233

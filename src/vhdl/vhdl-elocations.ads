@@ -116,6 +116,8 @@ package Vhdl.Elocations is
    -- Iir_Kind_Psl_Fell (None)
    -- Iir_Kind_Psl_Onehot (None)
    -- Iir_Kind_Psl_Onehot0 (None)
+   -- Iir_Kind_Psl_Countones (None)
+   -- Iir_Kind_Psl_Isunknown (None)
 
    -- Iir_Kind_Signature (None)
 

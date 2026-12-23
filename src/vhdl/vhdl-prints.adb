@@ -2587,6 +2587,22 @@ package body Vhdl.Prints is
       Disp_Token (Ctxt, Tok_Right_Paren);
    end Disp_Psl_Onehot0;
 
+   procedure Disp_Psl_Countones (Ctxt : in out Ctxt_Class; Call : Iir) is
+   begin
+      Disp_Token (Ctxt, Tok_Countones);
+      Disp_Token (Ctxt, Tok_Left_Paren);
+      Print (Ctxt, Get_Expression (Call));
+      Disp_Token (Ctxt, Tok_Right_Paren);
+   end Disp_Psl_Countones;
+
+   procedure Disp_Psl_Isunknown (Ctxt : in out Ctxt_Class; Call : Iir) is
+   begin
+      Disp_Token (Ctxt, Tok_Isunknown);
+      Disp_Token (Ctxt, Tok_Left_Paren);
+      Print (Ctxt, Get_Expression (Call));
+      Disp_Token (Ctxt, Tok_Right_Paren);
+   end Disp_Psl_Isunknown;
+
    procedure Disp_Psl_Parameter_List
      (Ctxt : in out Ctxt_Class; Decl : PSL_Node)
    is
@@ -5323,6 +5339,10 @@ package body Vhdl.Prints is
             Disp_Psl_Onehot (Ctxt, Expr);
          when Iir_Kind_Psl_Onehot0 =>
             Disp_Psl_Onehot0 (Ctxt, Expr);
+         when Iir_Kind_Psl_Countones =>
+            Disp_Psl_Countones (Ctxt, Expr);
+         when Iir_Kind_Psl_Isunknown =>
+            Disp_Psl_Isunknown (Ctxt, Expr);
 
          when Iir_Kinds_Type_And_Subtype_Definition =>
             Disp_Type (Ctxt, Expr);

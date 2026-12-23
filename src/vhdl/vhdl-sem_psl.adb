@@ -201,6 +201,34 @@ package body Vhdl.Sem_Psl is
       return Call;
    end Sem_Onehot_Builtin;
 
+   function Sem_Countones_Builtin (Call : Iir) return Iir
+   is
+      Res : Iir;
+   begin
+      --  Same parameter as onehot, but the result is a number.
+      Res := Sem_Onehot_Builtin (Call);
+      Set_Type (Res, Vhdl.Std_Package.Natural_Subtype_Definition);
+      return Res;
+   end Sem_Countones_Builtin;
+
+   function Sem_Isunknown_Builtin (Call : Iir) return Iir
+   is
+      Expr : Iir;
+   begin
+      Expr := Vhdl.Sem_Expr.Sem_Expression (Get_Expression (Call), Null_Iir);
+      if Expr /= Null_Iir then
+         Set_Expression (Call, Expr);
+         if not Is_Psl_Bitvector_Type (Get_Type (Expr))
+           and then not Is_Psl_Bit_Type (Get_Type (Expr))
+         then
+            Error_Msg_Sem (+Call, "type of parameter must be bit or bitvector");
+         end if;
+      end if;
+      Set_Type (Call, Vhdl.Std_Package.Boolean_Type_Definition);
+      Set_Expr_Staticness (Call, None);
+      return Call;
+   end Sem_Isunknown_Builtin;
+
    --  Convert VHDL and/or/not nodes to PSL nodes.
    function Convert_Bool (Expr : Iir) return PSL_Node;
 

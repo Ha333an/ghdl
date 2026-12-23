@@ -2184,6 +2184,86 @@ package body Synth.Vhdl_Expr is
       return Create_Value_Net (Res, Boolean_Type);
    end Synth_Psl_Onehot0;
 
+   function Synth_Psl_Countones (Syn_Inst : Synth_Instance_Acc; Call : Node)
+                                return Valtyp
+   is
+      Ctxt    : constant Context_Acc := Get_Build (Syn_Inst);
+      Loc     : constant Location_Type := Get_Location (Call);
+      Res_Typ : constant Type_Acc :=
+        Get_Subtype_Object (Syn_Inst, Get_Type (Call));
+      Expr    : Valtyp;
+      Vlen    : Uns32;
+      Vec     : Net;
+      Bit     : Net;
+      Res     : Net;
+   begin
+      Expr := Synth_Expression (Syn_Inst, Get_Expression (Call));
+      if Expr = No_Valtyp then
+         return No_Valtyp;
+      end if;
+
+      if Is_Static_Val (Expr.Val) then
+         --  In simulation, or for a constant.
+         return Create_Value_Discrete
+           (Int64 (Count_Static_Ones (Expr)), Res_Typ);
+      end if;
+      Vlen := Expr.Typ.W;
+
+      --  Sum all the bits.  The result is wide enough for any vector.
+      Vec := Get_Net (Ctxt, Expr);
+      Res := Build2_Const_Uns (Ctxt, 0, Res_Typ.W);
+      for I in 1 .. Vlen loop
+         Bit := Build2_Extract (Ctxt, Vec, I - 1, 1, Loc);
+         Bit := Build2_Uresize (Ctxt, Bit, Res_Typ.W, Loc);
+         Res := Build_Dyadic (Ctxt, Id_Add, Res, Bit);
+         Set_Location (Res, Call);
+      end loop;
+
+      return Create_Value_Net (Res, Res_Typ);
+   end Synth_Psl_Countones;
+
+   function Synth_Psl_Isunknown (Syn_Inst : Synth_Instance_Acc; Call : Node)
+                                return Valtyp
+   is
+      Expr : Valtyp;
+      Mt   : Memtyp;
+      Res  : Boolean;
+
+      --  Return true if the element at OFF is neither '0', '1', 'L' nor 'H'.
+      function Is_Unknown (Typ : Type_Acc; Off : Size_Type) return Boolean is
+      begin
+         return Typ.Kind = Type_Logic
+           and then Read_U8 (Mt.Mem + Off) not in 2 | 3 | 6 | 7;
+      end Is_Unknown;
+   begin
+      Expr := Synth_Expression (Syn_Inst, Get_Expression (Call));
+      if Expr = No_Valtyp then
+         return No_Valtyp;
+      end if;
+
+      Res := False;
+      if Is_Static_Val (Expr.Val) then
+         --  In simulation, or for a constant.
+         Mt := Get_Memtyp (Expr);
+         if Mt.Typ.Kind in Type_All_Discrete then
+            Res := Is_Unknown (Mt.Typ, 0);
+         else
+            for I in 1 .. Mt.Typ.Abound.Len loop
+               if Is_Unknown (Mt.Typ.Arr_El,
+                              Size_Type (I - 1) * Mt.Typ.Arr_El.Sz)
+               then
+                  Res := True;
+                  exit;
+               end if;
+            end loop;
+         end if;
+      end if;
+      --  Note: a net is always known.
+
+      return Create_Value_Memtyp
+        (Create_Memory_U8 (Boolean'Pos (Res), Boolean_Type));
+   end Synth_Psl_Isunknown;
+
    subtype And_Or_Module_Id is Module_Id range Id_And .. Id_Or;
 
    function Synth_Short_Circuit (Syn_Inst : Synth_Instance_Acc;
@@ -2763,6 +2843,10 @@ package body Synth.Vhdl_Expr is
             return Synth_Psl_Onehot(Syn_Inst, Expr);
          when Iir_Kind_Psl_Onehot0 =>
             return Synth_Psl_Onehot0(Syn_Inst, Expr);
+         when Iir_Kind_Psl_Countones =>
+            return Synth_Psl_Countones (Syn_Inst, Expr);
+         when Iir_Kind_Psl_Isunknown =>
+            return Synth_Psl_Isunknown (Syn_Inst, Expr);
          when Iir_Kind_Overflow_Literal =>
             Error_Msg_Synth (Syn_Inst, Expr, "out of bound expression");
             return No_Valtyp;

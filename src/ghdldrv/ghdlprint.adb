@@ -462,7 +462,9 @@ package body Ghdlprint is
                | Tok_Rose
                | Tok_Fell
                | Tok_Onehot
-               | Tok_Onehot0 =>
+               | Tok_Onehot0
+               | Tok_Countones
+               | Tok_Isunknown =>
                Disp_Spaces;
                Disp_Text;
             when Tok_String

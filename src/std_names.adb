@@ -921,6 +921,8 @@ package body Std_Names is
       Def ("whilenot",           Name_Whilenot);
       Def ("within",             Name_Within);
       Def ("x",                  Name_X);
+      Def ("countones",          Name_Countones);
+      Def ("isunknown",          Name_Isunknown);
 
       Def ("edif",               Name_Edif);
       Def ("edifversion",        Name_Edifversion);

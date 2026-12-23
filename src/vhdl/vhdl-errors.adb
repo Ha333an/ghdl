@@ -835,6 +835,10 @@ package body Vhdl.Errors is
             return "PSL onehot function";
          when Iir_Kind_Psl_Onehot0 =>
             return "PSL onehot0 function";
+         when Iir_Kind_Psl_Countones =>
+            return "PSL countones function";
+         when Iir_Kind_Psl_Isunknown =>
+            return "PSL isunknown function";
 
          when Iir_Kind_If_Statement =>
             return Disp_Label (Node, "if statement");

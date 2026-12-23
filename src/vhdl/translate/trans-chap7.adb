@@ -2513,40 +2513,93 @@ package body Trans.Chap7 is
       return New_Obj_Value (Res);
    end Translate_Predefined_TF_Reduction;
 
-   --  Translate PSL functions onehot and onehot0: count the number of '1' (and
-   --  'H') in the vector.
-   function Translate_Psl_Onehot (Call : Iir) return O_Enode
+   --  Translate PSL functions onehot, onehot0, countones and isunknown.
+   --  Count the number of elements that are '1' or 'H' (or neither '0', '1',
+   --  'L' nor 'H' for isunknown).
+   function Translate_Psl_Count (Call : Iir) return O_Enode
    is
       Operand  : constant Iir := Get_Expression (Call);
-      Arr_Type : constant Iir := Get_Type (Operand);
-      El_Btype : constant Iir :=
-        Get_Base_Type (Get_Element_Subtype (Arr_Type));
+      Op_Type  : constant Iir := Get_Type (Operand);
+      Kind     : constant Iir_Kind := Get_Kind (Call);
       Bool     : constant O_Tnode :=
         Get_Ortho_Type (Boolean_Type_Definition, Mode_Value);
-      Op       : ON_Op_Kind;
+
+      --  Return the condition for element VAL, whose type is EL_TYPE.
+      function Translate_Element (Val : O_Enode; El_Type : Iir) return O_Enode
+      is
+         El_Btype : constant Iir := Get_Base_Type (El_Type);
+         El       : O_Dnode;
+
+         function Is_Literal (Pos : Natural) return O_Enode is
+         begin
+            return New_Compare_Op
+              (ON_Eq, New_Obj_Value (El),
+               New_Lit (Get_Ortho_Literal
+                          (Get_Nth_Element
+                             (Get_Enumeration_Literal_List (El_Btype), Pos))),
+               Bool);
+         end Is_Literal;
+      begin
+         if El_Btype = Bit_Type_Definition then
+            --  Never unknown.
+            pragma Assert (Kind /= Iir_Kind_Psl_Isunknown);
+            return New_Compare_Op
+              (ON_Eq, Val, New_Lit (Get_Ortho_Literal (Bit_1)), Bool);
+         elsif Kind /= Iir_Kind_Psl_Isunknown then
+            return New_Value
+              (New_Indexed_Element
+                 (New_Obj (Ghdl_Std_Ulogic_To_Boolean_Array),
+                  New_Convert_Ov (Val, Ghdl_Index_Type)));
+         else
+            El := Create_Temp_Init
+              (Get_Ortho_Type (El_Btype, Mode_Value), Val);
+            --  Neither '0', '1', 'L' nor 'H'.
+            return New_Monadic_Op
+              (ON_Not,
+               New_Dyadic_Op
+                 (ON_Or,
+                  New_Dyadic_Op (ON_Or, Is_Literal (2), Is_Literal (3)),
+                  New_Dyadic_Op (ON_Or, Is_Literal (6), Is_Literal (7))));
+         end if;
+      end Translate_Element;
+
       Cnt      : O_Dnode;
       Arr_Expr : O_Enode;
       Arr      : Mnode;
       Len      : O_Dnode;
       Label    : O_Snode;
-      Val      : O_Enode;
       Blk      : O_If_Block;
    begin
+      if Kind = Iir_Kind_Psl_Isunknown then
+         if not Is_One_Dimensional_Array_Type (Op_Type) then
+            --  A scalar.
+            if Get_Base_Type (Op_Type) = Bit_Type_Definition then
+               return New_Lit (Std_Boolean_False_Node);
+            end if;
+            return Translate_Element
+              (Translate_Expression (Operand), Op_Type);
+         elsif Get_Base_Type (Get_Element_Subtype (Op_Type))
+           = Bit_Type_Definition
+         then
+            return New_Lit (Std_Boolean_False_Node);
+         end if;
+      end if;
+
       Cnt := Create_Temp_Init (Ghdl_Index_Type, New_Lit (Ghdl_Index_0));
 
       Open_Temp;
       Arr_Expr := Translate_Expression (Operand);
-      Arr := Stabilize (E2M (Arr_Expr, Get_Info (Arr_Type), Mode_Value));
+      Arr := Stabilize (E2M (Arr_Expr, Get_Info (Op_Type), Mode_Value));
       Len := Create_Temp_Init
         (Ghdl_Index_Type,
          M2E (Chap3.Range_To_Length
-                (Chap3.Get_Array_Range (Arr, Arr_Type, 1))));
+                (Chap3.Get_Array_Range (Arr, Op_Type, 1))));
 
       --  Create:
       --    loop
       --      exit when LEN = 0;
       --      LEN := LEN - 1;
-      --      if ARR[LEN] then
+      --      if ARR[LEN] matches then
       --        CNT := CNT + 1;
       --      end if;
       --    end loop;
@@ -2555,30 +2608,36 @@ package body Trans.Chap7 is
                                             New_Lit (Ghdl_Index_0),
                                             Ghdl_Bool_Type));
       Dec_Var (Len);
-      Val := M2E (Chap3.Index_Base (Chap3.Get_Composite_Base (Arr),
-                                    Arr_Type, New_Obj_Value (Len)));
-      if El_Btype = Bit_Type_Definition then
-         Val := New_Compare_Op
-           (ON_Eq, Val, New_Lit (Get_Ortho_Literal (Bit_1)), Bool);
-      elsif El_Btype /= Boolean_Type_Definition then
-         Val := New_Value
-           (New_Indexed_Element (New_Obj (Ghdl_Std_Ulogic_To_Boolean_Array),
-                                 New_Convert_Ov (Val, Ghdl_Index_Type)));
-      end if;
-      Start_If_Stmt (Blk, Val);
+      Open_Temp;
+      Start_If_Stmt
+        (Blk, Translate_Element
+           (M2E (Chap3.Index_Base (Chap3.Get_Composite_Base (Arr),
+                                   Op_Type, New_Obj_Value (Len))),
+            Get_Element_Subtype (Op_Type)));
       Inc_Var (Cnt);
       Finish_If_Stmt (Blk);
+      Close_Temp;
       Finish_Loop_Stmt (Label);
       Close_Temp;
 
-      if Get_Kind (Call) = Iir_Kind_Psl_Onehot then
-         Op := ON_Eq;
-      else
-         Op := ON_Le;
-      end if;
-      return New_Compare_Op
-        (Op, New_Obj_Value (Cnt), New_Lit (Ghdl_Index_1), Bool);
-   end Translate_Psl_Onehot;
+      case Iir_Kinds_Psl_Builtin (Kind) is
+         when Iir_Kind_Psl_Onehot =>
+            return New_Compare_Op
+              (ON_Eq, New_Obj_Value (Cnt), New_Lit (Ghdl_Index_1), Bool);
+         when Iir_Kind_Psl_Onehot0 =>
+            return New_Compare_Op
+              (ON_Le, New_Obj_Value (Cnt), New_Lit (Ghdl_Index_1), Bool);
+         when Iir_Kind_Psl_Isunknown =>
+            return New_Compare_Op
+              (ON_Neq, New_Obj_Value (Cnt), New_Lit (Ghdl_Index_0), Bool);
+         when Iir_Kind_Psl_Countones =>
+            return New_Convert_Ov
+              (New_Obj_Value (Cnt),
+               Get_Ortho_Type (Get_Type (Call), Mode_Value));
+         when others =>
+            raise Internal_Error;
+      end case;
+   end Translate_Psl_Count;
 
    function Translate_Predefined_Array_Min_Max
      (Is_Min                : Boolean;
@@ -5416,8 +5475,10 @@ package body Trans.Chap7 is
             end;
 
          when Iir_Kind_Psl_Onehot
-           | Iir_Kind_Psl_Onehot0 =>
-            Res := Translate_Psl_Onehot (Expr);
+           | Iir_Kind_Psl_Onehot0
+           | Iir_Kind_Psl_Countones
+           | Iir_Kind_Psl_Isunknown =>
+            Res := Translate_Psl_Count (Expr);
 
          when Iir_Kind_Psl_Prev
            | Iir_Kind_Psl_Stable

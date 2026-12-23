@@ -463,6 +463,10 @@ package body Vhdl.Tokens is
             return "clock";
          when Tok_Onehot0 =>
             return "onehot0";
+         when Tok_Countones =>
+            return "countones";
+         when Tok_Isunknown =>
+            return "isunknown";
          when Tok_Onehot =>
             return "onehot";
          when Tok_Fell =>
