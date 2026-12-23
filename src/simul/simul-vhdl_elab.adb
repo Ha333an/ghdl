@@ -1183,7 +1183,9 @@ package body Simul.Vhdl_Elab is
             --  on declarations within the process.
             Count_Process_Implicit_Signals (Get_Declaration_Chain (Stmt));
          when Iir_Kind_Psl_Default_Clock
-           | Iir_Kind_Psl_Declaration =>
+           | Iir_Kind_Psl_Declaration
+           | Iir_Kind_Psl_Restrict_Directive =>
+            --  Note: the restrict directive is only for formal verification.
             null;
          when Iir_Kind_Psl_Assert_Directive
            | Iir_Kind_Psl_Assume_Directive
