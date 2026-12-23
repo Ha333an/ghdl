@@ -21,6 +21,7 @@ with Libraries;
 with Vhdl.Errors; use Vhdl.Errors;
 with Vhdl.Utils; use Vhdl.Utils;
 with Vhdl.Configuration;
+with Vhdl.Nodes_Walk;
 with Vhdl.Sem_Inst;
 
 with Translation;
@@ -349,6 +350,10 @@ package body Trans.Rtis is
          New_Enum_Literal
            (Constr, Get_Identifier ("__ghdl_rtik_psl_endpoint"),
             Ghdl_Rtik_Psl_Endpoint);
+
+         New_Enum_Literal
+           (Constr, Get_Identifier ("__ghdl_rtik_assert"),
+            Ghdl_Rtik_Assert);
 
          New_Enum_Literal (Constr, Get_Identifier ("__ghdl_rtik_error"),
                            Ghdl_Rtik_Error);
@@ -3209,6 +3214,49 @@ package body Trans.Rtis is
                       Global_Storage, Ghdl_Rtin_Block_File);
    end Generate_Entity_Decl;
 
+   --  RTI of the process, for Generate_Assertion.
+   Assertion_Parent : O_Dnode;
+
+   --  Generate an RTI for assertion statement STMT, used by --assert-report.
+   function Generate_Assertion (Stmt : Iir) return Vhdl.Nodes_Walk.Walk_Status
+   is
+      Label : Name_Id;
+      Rti   : O_Dnode;
+      Name  : O_Dnode;
+      Val   : O_Cnode;
+      List  : O_Record_Aggr_List;
+   begin
+      if Get_Kind (Stmt) /= Iir_Kind_Assertion_Statement then
+         return Vhdl.Nodes_Walk.Walk_Continue;
+      end if;
+
+      New_Const_Decl (Rti, Create_Uniq_Identifier,
+                      O_Storage_Private, Ghdl_Rtin_Psl_Directive);
+
+      Label := Get_Label (Stmt);
+      if Label /= Null_Identifier then
+         Name := Create_String
+           (Label, Create_Uniq_Identifier, O_Storage_Private);
+      end if;
+
+      Start_Init_Value (Rti);
+      Start_Record_Aggr (List, Ghdl_Rtin_Psl_Directive);
+      New_Record_Aggr_El (List, Generate_Common (Ghdl_Rtik_Assert));
+      if Label /= Null_Identifier then
+         New_Record_Aggr_El (List, New_Name_Address (Name));
+      else
+         New_Record_Aggr_El (List, New_Null_Access (Char_Ptr_Type));
+      end if;
+      New_Record_Aggr_El (List, Null_Loc);
+      New_Record_Aggr_El (List, Generate_Linecol (Stmt));
+      New_Record_Aggr_El (List, New_Rti_Address (Assertion_Parent));
+      Finish_Record_Aggr (List, Val);
+      Finish_Init_Value (Rti, Val);
+
+      Add_Rti_Node (Rti);
+      return Vhdl.Nodes_Walk.Walk_Continue;
+   end Generate_Assertion;
+
    procedure Generate_Block (Blk : Iir; Parent_Rti : O_Dnode)
    is
       Info : constant Ortho_Info_Acc := Get_Info (Blk);
@@ -3293,6 +3341,18 @@ package body Trans.Rtis is
             | Iir_Kind_Sensitized_Process_Statement =>
             Kind := Ghdl_Rtik_Process;
             Generate_Declaration_Chain (Get_Declaration_Chain (Blk), Rti);
+            if Global_Storage /= O_Storage_External then
+               declare
+                  use Vhdl.Nodes_Walk;
+                  Status : Walk_Status;
+               begin
+                  Assertion_Parent := Rti;
+                  Status := Walk_Sequential_Stmt_Chain
+                    (Get_Sequential_Statement_Chain (Blk),
+                     Generate_Assertion'Access);
+                  pragma Assert (Status = Walk_Continue);
+               end;
+            end if;
             Field_Off :=
               Get_Scope_Offset (Info.Process_Scope, Ghdl_Ptr_Type);
          when Iir_Kind_Block_Statement =>

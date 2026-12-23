@@ -487,6 +487,8 @@ package body Grt.Disp_Rti is
             Put ("ghdl_rtik_psl_cover");
          when Ghdl_Rtik_Psl_Endpoint =>
             Put ("ghdl_rtik_psl_endpoint");
+         when Ghdl_Rtik_Assert =>
+            Put ("ghdl_rtik_assert");
 
          when others =>
             --  Should never happen, except when not synchronized.
@@ -1410,6 +1412,9 @@ package body Grt.Disp_Rti is
            | Ghdl_Rtik_Psl_Assert =>
             Disp_Psl_Directive (To_Ghdl_Rtin_Psl_Directive_Acc (Rti),
                                 Ctxt, Indent);
+         when Ghdl_Rtik_Assert =>
+            Disp_Psl_Header (To_Ghdl_Rtin_Psl_Directive_Acc (Rti), Indent);
+            New_Line;
          when Ghdl_Rtik_Psl_Endpoint =>
             Disp_Psl_Endpoint (To_Ghdl_Rtin_Psl_Directive_Acc (Rti),
                                Ctxt, Indent);
