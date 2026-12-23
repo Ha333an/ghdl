@@ -221,7 +221,8 @@ package body Vhdl.Sem_Psl is
          if not Is_Psl_Bitvector_Type (Get_Type (Expr))
            and then not Is_Psl_Bit_Type (Get_Type (Expr))
          then
-            Error_Msg_Sem (+Call, "type of parameter must be bit or bitvector");
+            Error_Msg_Sem
+              (+Call, "type of parameter must be bit or bitvector");
          end if;
       end if;
       Set_Type (Call, Vhdl.Std_Package.Boolean_Type_Definition);
@@ -1050,15 +1051,55 @@ package body Vhdl.Sem_Psl is
       end case;
    end Is_Boolean_Assertion;
 
+   --  Return True iff PROP depends only on the current values, so that it
+   --  doesn't need a clock.
+   function Is_Unclocked_Property (Prop : PSL_Node) return Boolean is
+   begin
+      case Get_Kind (Prop) is
+         when N_HDL_Expr
+           | N_HDL_Bool
+           | N_Not_Bool
+           | N_And_Bool
+           | N_Or_Bool
+           | N_Imp_Bool
+           | N_Equiv_Bool
+           | N_Paren_Bool
+           | N_True
+           | N_False =>
+            return True;
+         when N_Always
+           | N_Never
+           | N_Paren_Prop =>
+            return Is_Unclocked_Property (Get_Property (Prop));
+         when N_Braced_SERE =>
+            return Is_Unclocked_Property (Get_SERE (Prop));
+         when others =>
+            return False;
+      end case;
+   end Is_Unclocked_Property;
+
    procedure Sem_Psl_Directive_Clock (Stmt : Iir; Prop : in out PSL_Node)
    is
       Clk : PSL_Node;
+      Res : PSL_Node;
    begin
       Extract_Clock (Prop, Clk);
       if Clk = Null_PSL_Node then
          if Current_Psl_Default_Clock = Null_Iir then
-            Error_Msg_Sem (+Stmt, "no clock for PSL directive");
-            Clk := Null_PSL_Node;
+            if Is_Unclocked_Property (Prop) then
+               --  Combinational property: always check it.
+               Clk := True_Node;
+               if Get_Kind (Prop) not in N_Always | N_Never | N_Braced_SERE
+               then
+                  Res := Create_Node (N_Always);
+                  Set_Location (Res, Get_Location (Prop));
+                  Set_Property (Res, Prop);
+                  Prop := Res;
+               end if;
+            else
+               Error_Msg_Sem (+Stmt, "no clock for PSL directive");
+               Clk := Null_PSL_Node;
+            end if;
          else
             Clk := Current_Clock;
          end if;

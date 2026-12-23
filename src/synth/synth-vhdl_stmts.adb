@@ -4089,7 +4089,7 @@ package body Synth.Vhdl_Stmts is
    procedure Execute_Failed_Assertion (Syn_Inst : Synth_Instance_Acc;
                                        Stmt : Node)
    is
-      Rep_Expr : constant Node := Get_Report_Expression (Stmt);
+      Rep_Expr : Node;
       Sev_Expr : Node;
       Marker : Mark_Type;
       Rep : Valtyp;
@@ -4098,6 +4098,13 @@ package body Synth.Vhdl_Stmts is
       Level : Ghdl_E8;
    begin
       Mark_Expr_Pool (Marker);
+
+      if Get_Kind (Stmt) = Iir_Kind_Psl_Assume_Directive then
+         --  No report nor severity.
+         Rep_Expr := Null_Node;
+      else
+         Rep_Expr := Get_Report_Expression (Stmt);
+      end if;
 
       if Rep_Expr /= Null_Node then
          Rep := Synth_Expression_With_Basetype (Syn_Inst, Rep_Expr);
@@ -4112,7 +4119,11 @@ package body Synth.Vhdl_Stmts is
       end if;
 
       if Get_Kind (Stmt) /= Iir_Kind_Psl_Cover_Directive then
-         Sev_Expr := Get_Severity_Expression (Stmt);
+         if Get_Kind (Stmt) = Iir_Kind_Psl_Assume_Directive then
+            Sev_Expr := Null_Node;
+         else
+            Sev_Expr := Get_Severity_Expression (Stmt);
+         end if;
 
          if Sev_Expr /= Null_Node then
             Sev := Synth_Expression (Syn_Inst, Sev_Expr);
@@ -4766,6 +4777,17 @@ package body Synth.Vhdl_Stmts is
       --  create init net, clock net
       Init := Build_Const_UB32 (Ctxt, 1, Uns32 (Nbr_States));
       Set_Location (Init, Stmt);
+
+      if PSL.Nodes.Get_Kind (Get_PSL_Clock (Stmt)) in PSL.Nodes.N_True then
+         --  No clock: this is a combinational property, so always in the
+         --  initial state.
+         Next_States := Synth_Psl_NFA
+           (Syn_Inst, Get_PSL_NFA (Stmt), Nbr_States, Init, Stmt);
+         Instance_Pool := null;
+         Release_Expr_Pool (Marker);
+         return;
+      end if;
+
       Clk := Synth_PSL_Expression (Syn_Inst, Get_PSL_Clock (Stmt));
 
       --  Check the clock is an edge and extract it.

@@ -1434,7 +1434,11 @@ package body Simul.Vhdl_Simul is
       Diag_C ("): ");
 
       if Msg = null then
-         Diag_C ("Assertion violation");
+         if Get_Kind (Stmt) = Iir_Kind_Psl_Assume_Directive then
+            Diag_C ("Assumption violation");
+         else
+            Diag_C ("Assertion violation");
+         end if;
       else
          Diag_C (Msg.all);
       end if;
@@ -2119,6 +2123,8 @@ package body Simul.Vhdl_Simul is
                Res := Synth.Vhdl_Expr.Synth_Expression (Inst, E);
                if Rtype = Vhdl.Std_Package.Boolean_Type_Definition then
                   return Read_U8 (Res.Val.Mem) = 1;
+               elsif Rtype = Vhdl.Std_Package.Bit_Type_Definition then
+                  return Read_U8 (Res.Val.Mem) = 1;
                elsif Rtype = Vhdl.Ieee.Std_Logic_1164.Std_Ulogic_Type then
                   V := Read_U8 (Res.Val.Mem);
                   return V = 3 or V = 7; --  1 or H
@@ -2138,6 +2144,9 @@ package body Simul.Vhdl_Simul is
          when N_Or_Bool =>
             return Execute_Psl_Expr (Inst, Get_Left (Expr), Eos)
               or Execute_Psl_Expr (Inst, Get_Right (Expr), Eos);
+         when N_Imp_Bool =>
+            return not Execute_Psl_Expr (Inst, Get_Left (Expr), Eos)
+              or else Execute_Psl_Expr (Inst, Get_Right (Expr), Eos);
          when others =>
             PSL.Errors.Error_Kind ("execute_psl_expr", Expr);
       end case;

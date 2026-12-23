@@ -47,6 +47,10 @@ package body Vhdl.Canon_PSL is
             Canon_Extract_Sensitivity (Get_Right (Expr), Sensitivity_List);
          when N_Not_Bool =>
             Canon_Extract_Sensitivity (Get_Boolean (Expr), Sensitivity_List);
+         when N_True
+           | N_False
+           | N_EOS =>
+            null;
          when others =>
             Error_Kind ("PSL.Canon_extract_Sensitivity", Expr);
       end case;

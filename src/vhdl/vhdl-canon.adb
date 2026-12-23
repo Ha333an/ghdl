@@ -230,6 +230,13 @@ package body Vhdl.Canon is
                end;
             end if;
 
+         when Iir_Kind_Psl_Onehot
+           | Iir_Kind_Psl_Onehot0
+           | Iir_Kind_Psl_Countones
+           | Iir_Kind_Psl_Isunknown =>
+            Canon_Extract_Sensitivity_Expression
+              (Get_Expression (Expr), Sensitivity_List, False);
+
          when Iir_Kind_Function_Call =>
             El := Get_Parameter_Association_Chain (Expr);
             while El /= Null_Iir loop
@@ -2215,6 +2222,26 @@ package body Vhdl.Canon is
       Set_PSL_Clock_Sensitivity (Stmt, List);
    end Canon_Psl_Clocked_NFA;
 
+   --  For a directive without a clock: it must be evaluated when a signal of
+   --  the property changes.
+   procedure Canon_Psl_Unclocked_Sensitivity (Stmt : Iir)
+   is
+      use PSL.NFAs;
+      List : constant Iir_List := Get_PSL_Clock_Sensitivity (Stmt);
+      S : NFA_State;
+      E : NFA_Edge;
+   begin
+      S := Get_First_State (Get_PSL_NFA (Stmt));
+      while S /= No_State loop
+         E := Get_First_Src_Edge (S);
+         while E /= No_Edge loop
+            Canon_PSL.Canon_Extract_Sensitivity (Get_Edge_Expr (E), List);
+            E := Get_Next_Src_Edge (E);
+         end loop;
+         S := Get_Next_State (S);
+      end loop;
+   end Canon_Psl_Unclocked_Sensitivity;
+
    procedure Canon_Psl_Property_Directive (Stmt : Iir)
    is
       use PSL.Nodes;
@@ -2253,6 +2280,9 @@ package body Vhdl.Canon is
       Canon_Psl_Clocked_NFA (Stmt);
       if Canon_Flag_Psl_Functions then
          Canon_PSL.Canon_Psl_Functions (Stmt);
+         if Get_Kind (Get_PSL_Clock (Stmt)) = N_True then
+            Canon_Psl_Unclocked_Sensitivity (Stmt);
+         end if;
       end if;
       if Canon_Flag_Expressions then
          Canon_PSL_Expression (Get_PSL_Clock (Stmt));
@@ -2261,6 +2291,7 @@ package body Vhdl.Canon is
 
    procedure Canon_Psl_Sequence_Directive (Stmt : Iir)
    is
+      use PSL.Nodes;
       Seq : PSL_Node;
       Fa : PSL_NFA;
    begin
@@ -2282,6 +2313,9 @@ package body Vhdl.Canon is
       Canon_Psl_Clocked_NFA (Stmt);
       if Canon_Flag_Psl_Functions then
          Canon_PSL.Canon_Psl_Functions (Stmt);
+         if Get_Kind (Get_PSL_Clock (Stmt)) = N_True then
+            Canon_Psl_Unclocked_Sensitivity (Stmt);
+         end if;
       end if;
       if Canon_Flag_Expressions then
          Canon_PSL_Expression (Get_PSL_Clock (Stmt));

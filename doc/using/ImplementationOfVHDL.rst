@@ -147,6 +147,10 @@ or use a clocked expression (note the use of parentheses):
    assert (always a -> next[3](b)) @rising_edge(clk);
 
 
+No clock is needed when the property depends only on the current values, like
+``assume a < b``, ``assert always (a -> b)`` or ``cover {a}``.  In simulation, such a
+property is checked when one of its signals changes, like a concurrent assertion.
+
 Of course only the simple subset of PSL is allowed.
 
 Currently, the built-in functions are not implemented, see :ghdlsharp:`662`.
