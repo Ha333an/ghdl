@@ -58,11 +58,18 @@ package body Grt.Waves is
    --  Stream corresponding to the GHW filename.
    Wave_Stream : FILEs;
 
+   --  If true, also dump the count of the PSL directives.
+   Flag_Wave_Psl : Boolean := False;
+
    --  Return TRUE if OPT is an option for wave.
    function Wave_Option (Opt : String) return Boolean
    is
       F : constant Natural := Opt'First;
    begin
+      if Opt = "--wave-psl" then
+         Flag_Wave_Psl := True;
+         return True;
+      end if;
       if Opt'Length < 6 or else Opt (F .. F + 5) /= "--wave" then
          return False;
       end if;
@@ -80,6 +87,7 @@ package body Grt.Waves is
    procedure Wave_Help is
    begin
       Put_Line (" --wave=FILENAME    dump signal values into a wave file");
+      Put_Line (" --wave-psl         also dump PSL results into the file");
    end Wave_Help;
 
    procedure Wave_Put (Str : String)
@@ -821,6 +829,7 @@ package body Grt.Waves is
    Nbr_Scopes : Natural := 0;
    Nbr_Scope_Signals : Natural := 0;
    Nbr_Dumped_Signals : Natural := 0;
+   Nbr_Psl_Written : Natural := 0;
 
    --  This is only valid during write_hierarchy.
    function Get_Signal_Number (Sig : Ghdl_Signal_Ptr) return Natural
@@ -929,6 +938,88 @@ package body Grt.Waves is
       end case;
    end Write_Hierarchy_El;
 
+   --  PSL directives that are dumped.  They appear in the file as integer
+   --  signals, whose value is the number of failures (or of covers).  They
+   --  have the first signal numbers, before the real signals.
+   type Psl_Entry is record
+      Count : Ghdl_Index_Ptr;
+      Last : Ghdl_Index_Type;
+   end record;
+
+   package Psl_Table is new Grt.Table
+     (Table_Component_Type => Psl_Entry,
+      Table_Index_Type => Natural,
+      Table_Low_Bound => 1,
+      Table_Initial => 16);
+
+   --  Type of these signals: a subtype of an integer type, as signals always
+   --  have a range.
+   Psl_Type_Name : constant String := "psl_count" & NUL;
+   Psl_Base_Rti : aliased Ghdl_Rtin_Type_Scalar :=
+     (Common => (Kind => Ghdl_Rtik_Type_I32,
+                 Depth => 0,
+                 Mode => 0,
+                 Max_Depth => 0),
+      Name => To_Ghdl_C_String (Psl_Type_Name'Address));
+   Psl_Range : aliased Ghdl_Range_I32 :=
+     (Left => 0,
+      Right => Ghdl_I32'Last,
+      Dir => Dir_To,
+      Len => 16#8000_0000#);
+   Psl_Subtype_Rti : aliased Ghdl_Rtin_Subtype_Scalar :=
+     (Common => (Kind => Ghdl_Rtik_Subtype_Scalar,
+                 Depth => 0,
+                 Mode => 0,
+                 Max_Depth => 0),
+      Name => To_Ghdl_C_String (Psl_Type_Name'Address),
+      Basetype => To_Ghdl_Rti_Access (Psl_Base_Rti'Address),
+      Range_Loc => To_Integer (Psl_Range'Address));
+
+   procedure Write_Psl_Value (Val : Ghdl_Index_Type) is
+   begin
+      Wave_Put_SLEB128 (Ghdl_I32 (Val and 16#7fff_ffff#));
+   end Write_Psl_Value;
+
+   --  Handle PSL directives of block CTXT.
+   procedure Wave_Put_Psl_Directives
+     (Ctxt : Rti_Context; Step : Step_Type; Match_List : Design.Match_List)
+   is
+      Rti : constant Ghdl_Rti_Access :=
+        To_Ghdl_Rti_Access (Psl_Subtype_Rti'Address);
+      Blk : constant Ghdl_Rtin_Block_Acc :=
+        To_Ghdl_Rtin_Block_Acc (Ctxt.Block);
+      Child : Ghdl_Rti_Access;
+      Dir : Ghdl_Rtin_Psl_Directive_Acc;
+   begin
+      for I in 1 .. Blk.Nbr_Child loop
+         Child := Blk.Children (I - 1);
+         if Child.Kind in Ghdl_Rtiks_Psl then
+            Dir := To_Ghdl_Rtin_Psl_Directive_Acc (Child);
+            if Is_Displayed
+              (Get_Cursor (Match_List, Dir.Name, Is_Signal => True))
+            then
+               case Step is
+                  when Step_Name =>
+                     Create_String_Id (Dir.Name);
+                     Nbr_Scope_Signals := Nbr_Scope_Signals + 1;
+                     Create_Type (Rti, Null_Context);
+                     Psl_Table.Append
+                       ((Count => To_Ghdl_Index_Ptr
+                           (Loc_To_Addr (Dir.Common.Depth, Dir.Loc, Ctxt)),
+                         Last => 0));
+                  when Step_Hierarchy =>
+                     Nbr_Psl_Written := Nbr_Psl_Written + 1;
+                     Wave_Put_Byte (Ghw_Hie_Signal);
+                     Write_String_Id (Dir.Name);
+                     Write_Type_Id (Rti, Null_Context);
+                     Wave_Put_ULEB128
+                       (Ghdl_E32 (Nbr_Psl_Written));
+               end case;
+            end if;
+         end if;
+      end loop;
+   end Wave_Put_Psl_Directives;
+
    --  Create a hierarchy block.
    procedure Wave_Put_Hierarchy_Block (Inst : VhpiHandleT;
                                        Step : Step_Type;
@@ -941,12 +1032,16 @@ package body Grt.Waves is
       Decl : VhpiHandleT;
       Error : AvhpiErrorT;
       Match_List_Child : Design.Match_List;
+      Ctxt : Rti_Context;
    begin
       Vhpi_Iterator (VhpiDecls, Inst, Decl_It, Error);
       if Error /= AvhpiErrorOk then
          Avhpi_Error (Error);
          return;
       end if;
+
+      --  Context of the scope (for an instance: the architecture).
+      Ctxt := Avhpi_Get_Context (Decl_It);
 
       --  Extract signals.
       loop
@@ -978,6 +1073,15 @@ package body Grt.Waves is
                null;
          end case;
       end loop;
+
+      if Flag_Wave_Psl and then Ctxt.Block /= null then
+         if Ctxt.Block.Kind = Ghdl_Rtik_Architecture then
+            --  Directives of the entity.
+            Wave_Put_Psl_Directives (Get_Parent_Context (Ctxt),
+                                     Step, Match_List);
+         end if;
+         Wave_Put_Psl_Directives (Ctxt, Step, Match_List);
+      end if;
 
       --  No sub-scopes for packages.
       if Vhpi_Get_Kind (Inst) = VhpiPackInstK then
@@ -1667,7 +1771,9 @@ package body Grt.Waves is
       Wave_Put_Byte (0);
       Wave_Put_I32 (Ghdl_I32 (Nbr_Scopes));
       Wave_Put_I32 (Ghdl_I32 (Nbr_Scope_Signals));
-      Wave_Put_I32 (Ghdl_I32 (Sig_Table.Last - Sig_Table.First + 1));
+      Wave_Put_I32 (Ghdl_I32 (Psl_Table.Last)
+                      + Ghdl_I32 (Sig_Table.Last - Sig_Table.First + 1));
+      Nbr_Dumped_Signals := Psl_Table.Last;
       Wave_Put_Hierarchy (Root, Step_Hierarchy);
       Wave_Put_Byte (0);
 
@@ -1720,7 +1826,15 @@ package body Grt.Waves is
       Wave_Put_Byte (0);
       Wave_Put_I64 (To_Fs (Current_Time));
 
-      for I in Dump_Table.First .. Dump_Table.Last loop
+      for I in Psl_Table.First .. Psl_Table.Last loop
+         declare
+            E : Psl_Entry renames Psl_Table.Table (I);
+         begin
+            E.Last := E.Count.all;
+            Write_Psl_Value (E.Last);
+         end;
+      end loop;
+      for I in Psl_Table.Last + 1 .. Dump_Table.Last loop
          Write_Signal_Value (Dump_Table.Table (I));
       end loop;
       Wave_Put ("ESN" & NUL);
@@ -1836,8 +1950,25 @@ package body Grt.Waves is
       end if;
       Wave_Time := Current_Time;
 
-      --  Dump signals.
       Last := 0;
+
+      --  Dump PSL counts.
+      for I in Psl_Table.First .. Psl_Table.Last loop
+         declare
+            E : Psl_Entry renames Psl_Table.Table (I);
+            Num : Dump_Table_Index;
+         begin
+            if E.Last /= E.Count.all then
+               E.Last := E.Count.all;
+               Num := Dump_Table_Index (I);
+               Wave_Put_ULEB128 (Ghdl_U32 (Num - Last));
+               Last := Num;
+               Write_Psl_Value (E.Last);
+            end if;
+         end;
+      end loop;
+
+      --  Dump signals.
       if Changed_Sig_Table.First <= Changed_Sig_Table.Last then
          Sort (Changed_Sig_Table.Last);
          for I in Changed_Sig_Table.First .. Changed_Sig_Table.Last loop
