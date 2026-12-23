@@ -133,6 +133,8 @@ package Grt.Rtis is
       --    bit 0-3: mode (1: linkage, 2: buffer, 3 : out, 4 : inout, 5: in)
       --    bit 4-5: kind (0 : none, 1 : register, 2 : bus)
       --    bit 6: set if has 'active attributes
+      --  * block statements:
+      --    bit 0: set if followed by the filename (Ghdl_Rtin_Block_Filename)
       Mode : Ghdl_Rti_U8;
 
       --  * Types and subtypes definition:

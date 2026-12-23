@@ -820,6 +820,187 @@ package body Vhdl.Configuration is
       end loop;
    end Add_Verification_Units;
 
+   --  Add a configuration for block BLK in all the configurations of ARCH that
+   --  are within the block configuration CONF.
+   procedure Configure_Verification_Block
+     (Top : Iir_Design_Unit; Conf : Iir; Arch : Iir; Blk : Iir)
+   is
+      Spec : constant Iir :=
+        Strip_Denoting_Name (Get_Block_Specification (Conf));
+      Item : Iir;
+      Bind : Iir;
+   begin
+      Item := Get_Configuration_Item_Chain (Conf);
+      while Item /= Null_Iir loop
+         case Get_Kind (Item) is
+            when Iir_Kind_Block_Configuration =>
+               Configure_Verification_Block (Top, Item, Arch, Blk);
+            when Iir_Kind_Component_Configuration
+              | Iir_Kind_Configuration_Specification =>
+               Bind := Get_Block_Configuration (Item);
+               if Bind /= Null_Iir then
+                  Configure_Verification_Block (Top, Bind, Arch, Blk);
+               end if;
+            when others =>
+               null;
+         end case;
+         Item := Get_Chain (Item);
+      end loop;
+
+      if Spec = Arch then
+         Vhdl.Canon.Canon_Bound_Verification_Block (Top, Conf, Blk);
+      end if;
+   end Configure_Verification_Block;
+
+   --  Move elements FIRST to Design_Units.Last of the table before POS.
+   procedure Move_Design_Units (First : Positive; Pos : Positive)
+   is
+      El : Iir;
+   begin
+      for I in First .. Design_Units.Last loop
+         El := Design_Units.Table (I);
+         for J in reverse Pos + (I - First) .. I - 1 loop
+            Design_Units.Table (J + 1) := Design_Units.Table (J);
+         end loop;
+         Design_Units.Table (Pos + (I - First)) := El;
+      end loop;
+   end Move_Design_Units;
+
+   procedure Merge_Verification_Unit (Vunit : Iir)
+   is
+      Hier_Name : constant Iir := Get_Hierarchical_Name (Vunit);
+      First : constant Natural := Design_Units.Last + 1;
+      Blk : Iir;
+      Entity, Arch : Iir;
+      Pos : Natural;
+      Lib : Iir;
+      Last : Iir;
+   begin
+      if Hier_Name = Null_Iir then
+         --  Not bound.
+         return;
+      end if;
+
+      Entity := Get_Named_Entity (Get_Entity_Name (Hier_Name));
+      Arch := Get_Architecture (Hier_Name);
+      if Arch /= Null_Iir then
+         Arch := Get_Named_Entity (Arch);
+         if Arch = Null_Iir then
+            --  Unknown architecture.
+            return;
+         end if;
+      end if;
+
+      --  Find the architecture in the design.
+      Pos := 0;
+      for I in Design_Units.First .. Design_Units.Last loop
+         Lib := Get_Library_Unit (Design_Units.Table (I));
+         if Get_Kind (Lib) = Iir_Kind_Architecture_Body
+           and then (Lib = Arch
+                       or else (Arch = Null_Iir
+                                  and then Get_Entity (Lib) = Entity))
+         then
+            if Pos /= 0 then
+               Error_Msg_Elab
+                 (Vunit, "%n is bound to an entity with several architectures,"
+                    & " this is not supported in simulation", +Vunit);
+               return;
+            end if;
+            Pos := I;
+         end if;
+      end loop;
+      if Pos = 0 then
+         --  Not for a configured unit.
+         return;
+      end if;
+      Arch := Get_Library_Unit (Design_Units.Table (Pos));
+
+      --  Add the units used by the vunit.  They must be before the
+      --  architecture.
+      Add_Design_Unit (Get_Design_Unit (Vunit), Get_Location (Vunit));
+      if Nbr_Errors > 0 then
+         return;
+      end if;
+      pragma Assert (Design_Units.Table (Design_Units.Last)
+                       = Get_Design_Unit (Vunit));
+      Design_Units.Decrement_Last;
+      if Design_Units.Last >= First then
+         Move_Design_Units (First, Pos);
+      end if;
+
+      --  The architecture now depends on the units used by the vunit.
+      declare
+         Unit : constant Iir := Get_Design_Unit (Arch);
+         List : constant Iir_List := Get_Dependence_List (Unit);
+         It : List_Iterator;
+         El : Iir;
+      begin
+         It := List_Iterate (Get_Dependence_List (Get_Design_Unit (Vunit)));
+         while Is_Valid (It) loop
+            El := Get_Element (It);
+            if Libraries.Find_Design_Unit (El) /= Unit then
+               Add_Element (List, El);
+            end if;
+            Next (It);
+         end loop;
+      end;
+
+      --  Append the block.
+      Blk := Get_Vunit_Item_Chain (Vunit);
+      pragma Assert (Get_Kind (Blk) = Iir_Kind_Block_Statement);
+      Set_Vunit_Item_Chain (Vunit, Null_Iir);
+      Set_Parent (Blk, Arch);
+      Last := Get_Concurrent_Statement_Chain (Arch);
+      if Last = Null_Iir then
+         Set_Concurrent_Statement_Chain (Arch, Blk);
+      else
+         while Get_Chain (Last) /= Null_Iir loop
+            Last := Get_Chain (Last);
+         end loop;
+         Set_Chain (Last, Blk);
+      end if;
+
+      --  And configure it.
+      for I in Design_Units.First .. Design_Units.Last loop
+         Lib := Get_Library_Unit (Design_Units.Table (I));
+         if Get_Kind (Lib) = Iir_Kind_Configuration_Declaration then
+            Configure_Verification_Block
+              (Design_Units.Table (I), Get_Block_Configuration (Lib),
+               Arch, Blk);
+         end if;
+      end loop;
+   end Merge_Verification_Unit;
+
+   procedure Merge_Verification_Units
+   is
+      Library : Iir;
+      File : Iir;
+      Unit : Iir;
+   begin
+      Library := Libraries.Get_Libraries_Chain;
+      while Library /= Null_Iir loop
+         File := Get_Design_File_Chain (Library);
+         while File /= Null_Iir loop
+            Unit := Get_First_Design_Unit (File);
+            while Unit /= Null_Iir loop
+               if Get_Kind (Unit) = Iir_Kind_Design_Unit
+                 and then (Get_Kind (Get_Library_Unit (Unit))
+                             = Iir_Kind_Vunit_Declaration)
+               then
+                  Load_Design_Unit (Unit, Unit);
+                  if Nbr_Errors > 0 then
+                     return;
+                  end if;
+                  Merge_Verification_Unit (Get_Library_Unit (Unit));
+               end if;
+               Unit := Get_Chain (Unit);
+            end loop;
+            File := Get_Chain (File);
+         end loop;
+         Library := Get_Chain (Library);
+      end loop;
+   end Merge_Verification_Units;
+
    procedure Check_Entity_Declaration_Top
      (Entity : Iir_Entity_Declaration; Enable_Override : Boolean)
    is

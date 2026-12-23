@@ -4054,6 +4054,83 @@ package body Vhdl.Canon is
       end if;
    end Canon_Interface_List;
 
+   --  For simulation: move the items of vunit DECL to a block statement, which
+   --  will be appended to the bound architecture by Vhdl.Configuration.
+   procedure Canon_Psl_Verification_Unit_Block
+     (Unit : Iir_Design_Unit; Decl : Iir)
+   is
+      Blk : Iir;
+      Item, Next_Item : Iir;
+      First_Decl, Last_Decl : Iir;
+      First_Stmt, Last_Stmt : Iir;
+   begin
+      Blk := Create_Iir (Iir_Kind_Block_Statement);
+      Location_Copy (Blk, Decl);
+      Set_Identifier (Blk, Get_Identifier (Decl));
+      Set_Parent (Blk, Decl);
+      Set_Visible_Flag (Blk, True);
+
+      Chain_Init (First_Decl, Last_Decl);
+      Chain_Init (First_Stmt, Last_Stmt);
+
+      Item := Get_Vunit_Item_Chain (Decl);
+      while Item /= Null_Iir loop
+         Next_Item := Get_Chain (Item);
+         Set_Chain (Item, Null_Iir);
+         Set_Parent (Item, Blk);
+         case Get_Kind (Item) is
+            when Iir_Kind_PSL_Inherit_Spec =>
+               Warning_Msg_Elab
+                 (Warnid_Useless, Item, "inherit is ignored in simulation");
+            when Iir_Kind_Psl_Default_Clock
+              | Iir_Kind_Psl_Declaration
+              | Iir_Kinds_Psl_Property_Directive
+              | Iir_Kinds_Psl_Sequence_Directive
+              | Iir_Kinds_Concurrent_Signal_Assignment
+              | Iir_Kinds_Process_Statement
+              | Iir_Kinds_Generate_Statement
+              | Iir_Kind_Block_Statement
+              | Iir_Kind_Concurrent_Procedure_Call_Statement
+              | Iir_Kind_Component_Instantiation_Statement =>
+               Chain_Append (First_Stmt, Last_Stmt, Item);
+            when others =>
+               Chain_Append (First_Decl, Last_Decl, Item);
+         end case;
+         Item := Next_Item;
+      end loop;
+      Set_Declaration_Chain (Blk, First_Decl);
+      Set_Concurrent_Statement_Chain (Blk, First_Stmt);
+
+      Canon_Declarations (Unit, Blk, Blk);
+      Canon_Concurrent_Stmts (Unit, Blk);
+
+      Set_Vunit_Item_Chain (Decl, Blk);
+   end Canon_Psl_Verification_Unit_Block;
+
+   procedure Canon_Bound_Verification_Block
+     (Top : Iir_Design_Unit; Conf : Iir_Block_Configuration; Blk : Iir)
+   is
+      Res : Iir;
+      Last : Iir;
+   begin
+      Res := Create_Iir (Iir_Kind_Block_Configuration);
+      Location_Copy (Res, Blk);
+      Set_Parent (Res, Conf);
+      Set_Block_Specification (Res, Build_Simple_Name (Blk, Blk));
+
+      Last := Get_Configuration_Item_Chain (Conf);
+      if Last = Null_Iir then
+         Set_Configuration_Item_Chain (Conf, Res);
+      else
+         while Get_Chain (Last) /= Null_Iir loop
+            Last := Get_Chain (Last);
+         end loop;
+         Set_Chain (Last, Res);
+      end if;
+
+      Canon_Block_Configuration (Top, Res);
+   end Canon_Bound_Verification_Block;
+
    procedure Canon_Psl_Verification_Unit (Unit : Iir_Design_Unit)
    is
       Decl       : constant Iir := Get_Library_Unit (Unit);
@@ -4063,6 +4140,11 @@ package body Vhdl.Canon is
       Last_Conf  : Iir;
       Proc_Num   : Natural := 0;
    begin
+      if Canon_Flag_Psl_Functions then
+         Canon_Psl_Verification_Unit_Block (Unit, Decl);
+         return;
+      end if;
+
       Blk_Cfg := Create_Iir (Iir_Kind_Block_Configuration);
       Set_Location (Blk_Cfg, Get_Location (Unit));
       Set_Parent (Blk_Cfg, Unit);

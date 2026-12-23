@@ -804,6 +804,12 @@ package body Grt.Rtis_Utils is
                begin
                   return Blk.Filename;
                end;
+            when Ghdl_Rtik_Block =>
+               if (C.Block.Mode and 1) /= 0 then
+                  --  Comes from a different file (vunit).
+                  return To_Ghdl_Rtin_Block_Filename_Acc (C.Block).Filename;
+               end if;
+               C := Get_Parent_Context (C);
             when others =>
                C := Get_Parent_Context (C);
          end case;

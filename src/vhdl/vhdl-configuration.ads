@@ -47,6 +47,10 @@ package Vhdl.Configuration is
    --  Add all vunits that are bound to any configured entity architecture.
    procedure Add_Verification_Units;
 
+   --  For simulation: append the statements of the vunits that are bound to
+   --  any configured entity or architecture to the architecture.
+   procedure Merge_Verification_Units;
+
    --  If set, all design units (even package bodies) are loaded.
    Flag_Load_All_Design_Units : Boolean := True;
 

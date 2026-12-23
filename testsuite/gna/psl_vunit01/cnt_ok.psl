@@ -1,0 +1,30 @@
+use work.pkg.all;
+
+vunit cnt_ok (cnt (behav))
+{
+  signal highest : natural := 0;
+  constant limit : natural := max;
+
+  --  VHDL code within the vunit.
+  process (clk)
+  begin
+    if rising_edge (clk) then
+      highest <= max2 (highest, v);
+    end if;
+  end process;
+
+  default clock is rising_edge (clk);
+
+  sequence full is {v = limit and en = '1'};
+
+  limit1 : assert always v <= limit;
+  highest1 : assert always highest <= limit;
+  wrap1 : assert always (v = limit and en = '1' and rst = '0' -> next (v = 0));
+  ovf1 : assert always (ovf = '1' -> prev (v) = limit) abort rst;
+  inc1 : assert always (rst = '0' and stable (rst) and prev (en) = '0'
+                        -> stable (v));
+  bits : for i in 0 to 1 generate
+    seen : cover {v = i};
+  end generate;
+  full1 : cover {full; v = 0};
+}

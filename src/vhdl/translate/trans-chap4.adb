@@ -4218,16 +4218,19 @@ package body Trans.Chap4 is
       Line   : Natural;
       Col    : Natural;
       C      : O_Dnode;
+      Fname  : O_Dnode;
    begin
       Files_Map.Location_To_Position (Get_Location (N), Name, Line, Col);
+
+      --  N can come from a different file (like a vunit).
+      Fname := Helpers2.Get_Filename_Node (Name);
 
       New_Const_Decl (C, Create_Uniq_Identifier, O_Storage_Private,
                       Ghdl_Location_Type_Node);
       Start_Init_Value (C);
       Start_Record_Aggr (Constr, Ghdl_Location_Type_Node);
       New_Record_Aggr_El
-        (Constr, New_Global_Address (New_Global (Current_Filename_Node),
-                                     Char_Ptr_Type));
+        (Constr, New_Global_Address (New_Global (Fname), Char_Ptr_Type));
       New_Record_Aggr_El (Constr, New_Signed_Literal (Ghdl_I32_Type,
                           Integer_64 (Line)));
       New_Record_Aggr_El (Constr, New_Signed_Literal (Ghdl_I32_Type,

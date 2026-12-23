@@ -206,8 +206,8 @@ PSL in a VHDL(-2008) design without embedding it in comments.
        ghdl -a --std=08 vhdl_design.vhdl
        ghdl -e --std=08 vhdl_design
 
-PSL vunit files (VHDL-2008 and later, synthesis only)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+PSL vunit files (VHDL-2008 and later)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 GHDL supports vunit (Verification Unit) files.
 
@@ -226,6 +226,15 @@ GHDL supports vunit (Verification Unit) files.
 * The PSL vunit is in the same scope as the VHDL design it is bound
   to. You have access to all objects (ports, types, signals) of the
   VHDL design.
+
+* Vunits are used by synthesis, and by simulation with the mcode and the
+  LLVM-JIT backends.  With the other backends (which create an executable),
+  vunits are ignored in simulation.
+
+* In simulation, the vunits bound to the design are in the hierarchy as block
+  statements of the architecture.  If the vunit is bound to an entity without
+  architecture name, only one architecture of the entity can be used in the
+  design.
 
 .. HINT::
 

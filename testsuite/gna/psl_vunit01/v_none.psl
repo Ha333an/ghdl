@@ -1,0 +1,2 @@
+vunit v_free { }
+vunit v_none (unused) { default clock is rising_edge (clk); a : assert never true; }
