@@ -303,6 +303,13 @@ Export waveforms
   Write the waveforms into a :ref:`GHW` file.
   Contrary to VCD files, any VHDL type can be dumped into a GHW file.
 
+.. option:: --wave-psl
+
+  Also write the PSL directives (assert, assume and cover) into the GHW file.
+  Each directive appears as an integer signal in its scope.
+  The value is the number of failures (or for cover, the number of times the sequence was covered) so far.
+  This is not available with ``--interp``.
+
 Export hierarchy and references
 ===============================
 
