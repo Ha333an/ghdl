@@ -347,6 +347,15 @@ Export hierarchy and references
   For each PSL cover and assert statements, the name, source location and whether it passed or failed is reported.
   The file is written using the JSON format, but is still human readable.
 
+.. option:: --assert-report=<FILENAME>
+
+  Write a report for the VHDL assertions at the end of simulation, using the JSON format.
+  For each assertion statement of the processes (including the concurrent assertions) of each instance, the name, source location, number of failures, highest severity and status are reported.
+  The status is ``passed`` if the assertion has never failed, even if it has never been executed.
+  Assertions in subprograms are reported only if they failed, with the name of the calling process.
+  Assertions in the IEEE libraries, and disabled assertions (see :option:`--asserts`), are ignored.
+  This is not available with ``--interp``.
+
 .. option:: --psl-report-uncovered
 
   Reports warning for each uncovered PSL cover point when simulation ends.

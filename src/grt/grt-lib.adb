@@ -25,6 +25,7 @@ with Grt.Errors; use Grt.Errors;
 with Grt.Errors_Exec; use Grt.Errors_Exec;
 with Grt.Options; use Grt.Options;
 with Grt.Fcvt;
+with Grt.Assert_Report;
 with Grt.Backtraces;
 with Grt.Arith;
 with Grt.Severity; use Grt.Severity;
@@ -108,6 +109,7 @@ package body Grt.Lib is
          return;
       end if;
       Inc_Assert_Count (Severity);
+      Assert_Report.Assert_Failed (Severity, Loc);
       Do_Report ("assertion", Base, Len, "Assertion violation", Severity, Loc);
    end Ghdl_Assert_Failed;
 

@@ -97,6 +97,8 @@ package Grt.Rtis is
       Ghdl_Rtik_Psl_Cover,
       Ghdl_Rtik_Psl_Endpoint,
 
+      Ghdl_Rtik_Assert,         -- 55         --  Rtin_Psl_Directive
+
       Ghdl_Rtik_Error);
    for Ghdl_Rtik'Size use 8;
 
@@ -225,6 +227,7 @@ package Grt.Rtis is
       Common : Ghdl_Rti_Common;
       Name : Ghdl_C_String;
       -- Location of the RTI data (count, state vector, state)
+      -- Null for (non-psl) assertions.
       Loc : Ghdl_Rti_Loc;
       Linecol : Ghdl_Index_Type;
       -- Parent architecture containing the PSL directive

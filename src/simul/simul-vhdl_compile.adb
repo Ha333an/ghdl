@@ -64,6 +64,7 @@ with Grt.Stdio;
 with Grt.Backtraces.Jit;
 with Grt.Rtis_Addr;
 with Grt.Rtis;
+with Grt.Assert_Report;
 
 with Grtlink;
 
@@ -2188,6 +2189,28 @@ package body Simul.Vhdl_Compile is
       Elab.Vhdl_Debug.Disp_Instance_Path (Stream, Sproc);
    end Disp_Process_Name;
 
+   --  The processes are registered with their synth instance; get the RTI
+   --  context.
+   function Get_Process_Rti_Context (Ctxt : Grt.Rtis_Addr.Rti_Context)
+                                    return Grt.Rtis_Addr.Rti_Context
+   is
+      use System;
+      Proc : Node;
+   begin
+      for I in Processes_Table.First .. Processes_Table.Last loop
+         Proc := Processes_Table.Table (I).Proc;
+         if Processes_Table.Table (I).Inst.all'Address = Ctxt.Base
+           and then Get_Kind (Proc) in Iir_Kinds_Process_Statement
+         then
+            return
+              (Base => Processes_State (I).Mem.all'Address,
+               Block => Grt.Rtis.To_Ghdl_Rti_Access
+                 (Get_Address (Get_Info (Proc).Process_Rti_Const)));
+         end if;
+      end loop;
+      return Grt.Rtis_Addr.Null_Context;
+   end Get_Process_Rti_Context;
+
    procedure Simulation
    is
       use Elab.Vhdl_Insts;
@@ -2199,6 +2222,8 @@ package body Simul.Vhdl_Compile is
       Trans_Foreign_Jit.Init;
 
       Translation.Initialize;
+
+      Grt.Assert_Report.Convert_Context := Get_Process_Rti_Context'Access;
 
       --  Set flags for whole translation.
       Translation.Flag_Discard_Unused := True;
