@@ -223,6 +223,8 @@ pub enum Kind {
     Psl_Fell,
     Psl_Onehot,
     Psl_Onehot0,
+    Psl_Countones,
+    Psl_Isunknown,
     Psl_Expression,
     Sensitized_Process_Statement,
     Process_Statement,
@@ -346,7 +348,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const VALUES: [Self; 336] = [
+    pub const VALUES: [Self; 338] = [
         Self::Unused,
         Self::Error,
         Self::Design_File,
@@ -563,6 +565,8 @@ impl Kind {
         Self::Psl_Fell,
         Self::Psl_Onehot,
         Self::Psl_Onehot0,
+        Self::Psl_Countones,
+        Self::Psl_Isunknown,
         Self::Psl_Expression,
         Self::Sensitized_Process_Statement,
         Self::Process_Statement,
@@ -685,7 +689,7 @@ impl Kind {
         Self::Attribute_Name,
     ];
 
-    pub const IMAGES: [&'static str; 336] = [
+    pub const IMAGES: [&'static str; 338] = [
         "unused",
         "error",
         "design_file",
@@ -902,6 +906,8 @@ impl Kind {
         "psl_fell",
         "psl_onehot",
         "psl_onehot0",
+        "psl_countones",
+        "psl_isunknown",
         "psl_expression",
         "sensitized_process_statement",
         "process_statement",
@@ -1118,7 +1124,7 @@ impl Kind {
     }
 
     fn is_psl_builtin(self: Self) -> bool {
-        self >= Kind::Psl_Prev && self <= Kind::Psl_Onehot0
+        self >= Kind::Psl_Prev && self <= Kind::Psl_Isunknown
     }
 
     fn is_functions_and_literals(self: Self) -> bool {

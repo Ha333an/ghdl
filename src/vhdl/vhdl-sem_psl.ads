@@ -29,6 +29,9 @@ package Vhdl.Sem_Psl is
    --  For onehot and onehot0.
    function Sem_Onehot_Builtin (Call : Iir) return Iir;
 
+   function Sem_Countones_Builtin (Call : Iir) return Iir;
+   function Sem_Isunknown_Builtin (Call : Iir) return Iir;
+
    procedure Sem_Psl_Declaration (Stmt : Iir);
    procedure Sem_Psl_Endpoint_Declaration (Stmt : Iir);
 

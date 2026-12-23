@@ -894,6 +894,8 @@ package Vhdl.Nodes is
 
    -- Iir_Kind_Psl_Onehot (Short)
    -- Iir_Kind_Psl_Onehot0 (Short)
+   -- Iir_Kind_Psl_Countones (Short)
+   -- Iir_Kind_Psl_Isunknown (Short)
    --
    --   Get/Set_Type (Field1)
    --
@@ -5430,6 +5432,8 @@ package Vhdl.Nodes is
       Iir_Kind_Psl_Fell,
       Iir_Kind_Psl_Onehot,
       Iir_Kind_Psl_Onehot0,
+      Iir_Kind_Psl_Countones,
+      Iir_Kind_Psl_Isunknown,
       Iir_Kind_Psl_Expression,
 
    -- Concurrent statements.
@@ -7325,7 +7329,9 @@ package Vhdl.Nodes is
    --Iir_Kind_Psl_Rose
    --Iir_Kind_Psl_Fell
    --Iir_Kind_Psl_Onehot
-     Iir_Kind_Psl_Onehot0;
+   --Iir_Kind_Psl_Onehot0
+   --Iir_Kind_Psl_Countones
+     Iir_Kind_Psl_Isunknown;
 
    subtype Iir_Kinds_Functions_And_Literals is Iir_Kind range
      Iir_Kind_Enumeration_Literal ..

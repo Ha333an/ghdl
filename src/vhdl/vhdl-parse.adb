@@ -7159,6 +7159,10 @@ package body Vhdl.Parse is
             return Parse_PSL_Builtin_Call (Iir_Kind_Psl_Onehot);
          when Tok_Onehot0 =>
             return Parse_PSL_Builtin_Call (Iir_Kind_Psl_Onehot0);
+         when Tok_Countones =>
+            return Parse_PSL_Builtin_Call (Iir_Kind_Psl_Countones);
+         when Tok_Isunknown =>
+            return Parse_PSL_Builtin_Call (Iir_Kind_Psl_Isunknown);
 
          when Tok_Minus
            | Tok_Plus =>

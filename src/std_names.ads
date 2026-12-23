@@ -1081,7 +1081,9 @@ package Std_Names is
    Name_Whilenot :           constant Name_Id := Name_First_PSL + 31;
    Name_Within :             constant Name_Id := Name_First_PSL + 32;
    Name_X :                  constant Name_Id := Name_First_PSL + 33;
-   Name_Last_PSL :           constant Name_Id := Name_X;
+   Name_Countones :          constant Name_Id := Name_First_PSL + 34;
+   Name_Isunknown :          constant Name_Id := Name_First_PSL + 35;
+   Name_Last_PSL :           constant Name_Id := Name_Isunknown;
 
    subtype Name_Id_PSL_Keywords is
      Name_Id range Name_First_PSL .. Name_Last_PSL;
