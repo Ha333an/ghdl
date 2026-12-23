@@ -364,6 +364,11 @@ package body Ghdlcomp is
          return Null_Iir;
       end if;
 
+      Vhdl.Configuration.Merge_Verification_Units;
+      if Errorout.Nbr_Errors > 0 then
+         return Null_Iir;
+      end if;
+
       --  Check (and possibly abandon) if entity can be at the top of the
       --  hierarchy.
       declare

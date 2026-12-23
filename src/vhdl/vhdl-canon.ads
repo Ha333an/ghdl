@@ -68,6 +68,11 @@ package Vhdl.Canon is
    procedure Elab_Psl_Directive (Stmt : Iir);
 
    --  Create a default configuration declaration for architecture ARCH.
+   --  Add a block configuration for BLK (created from a vunit) in CONF, the
+   --  configuration of the architecture BLK has been added to.
+   procedure Canon_Bound_Verification_Block
+     (Top : Iir_Design_Unit; Conf : Iir_Block_Configuration; Blk : Iir);
+
    function Create_Default_Configuration_Declaration
      (Arch : Iir_Architecture_Body)
      return Iir_Design_Unit;

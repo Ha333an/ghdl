@@ -2795,6 +2795,11 @@ package body Trans.Rtis is
       Prev : Rti_Block;
 
       Field_Off : O_Cnode;
+
+      Filename : Name_Id;
+      Filename_Node : O_Dnode;
+      Line, Col : Natural;
+      Mode : Natural := 0;
    begin
       if Get_Kind (Blk) = Iir_Kind_Entity_Declaration then
          Rti := Info.Block_Rti_Const;
@@ -2803,6 +2808,16 @@ package body Trans.Rtis is
          if Get_Kind (Blk) in Iir_Kinds_Library_Unit then
             --  Also include filename for units.
             Rti_Type := Ghdl_Rtin_Block_File;
+         elsif Get_Kind (Blk) = Iir_Kind_Block_Statement then
+            --  Also include filename for blocks that come from a vunit.
+            Files_Map.Location_To_Position
+              (Get_Location (Blk), Filename, Line, Col);
+            if Filename /= Current_Filename_Id then
+               Rti_Type := Ghdl_Rtin_Block_File;
+               Mode := 1;
+            else
+               Rti_Type := Ghdl_Rtin_Block;
+            end if;
          else
             Rti_Type := Ghdl_Rtin_Block;
          end if;
@@ -2892,6 +2907,12 @@ package body Trans.Rtis is
 
          Arr := Generate_Rti_Array (Create_Identifier ("RTIARRAY"));
 
+         if Mode = 1 then
+            Filename_Node := Helpers2.Get_Filename_Node (Filename);
+         else
+            Filename_Node := Current_Filename_Node;
+         end if;
+
          Start_Init_Value (Rti);
 
          if Rti_Type = Ghdl_Rtin_Block_File then
@@ -2899,7 +2920,7 @@ package body Trans.Rtis is
          end if;
 
          Start_Record_Aggr (List, Ghdl_Rtin_Block);
-         New_Record_Aggr_El (List, Generate_Common (Kind));
+         New_Record_Aggr_El (List, Generate_Common (Kind, Mode => Mode));
          New_Record_Aggr_El (List, New_Name_Address (Name));
 
          --  Field Loc: offset in the instance of the entity.
@@ -2927,7 +2948,7 @@ package body Trans.Rtis is
          if Rti_Type = Ghdl_Rtin_Block_File then
             New_Record_Aggr_El (List_File, Res);
             New_Record_Aggr_El (List_File,
-                                New_Name_Address (Current_Filename_Node));
+                                New_Name_Address (Filename_Node));
             Finish_Record_Aggr (List_File, Res);
          end if;
 

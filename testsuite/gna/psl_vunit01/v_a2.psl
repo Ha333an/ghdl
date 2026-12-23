@@ -1,0 +1,14 @@
+vunit v_a2 (sub (a2)) {
+  signal cnt : natural;
+  signal qq : bit;
+  --  Instance within a vunit.
+  inst : entity work.helper port map (clk, qq);
+  process (clk) begin
+    if clk'event and clk = '1' then cnt <= cnt + 1; end if;
+  end process;
+  default clock is clk'event and clk = '1';
+  a_q : assert always q = '1';
+  a_cnt : assert always (cnt < 5) report "cnt too large";
+  a_qq : assert always qq = '0';
+  assert cnt < 6 report "vhdl assertion in vunit";
+}

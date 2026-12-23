@@ -70,6 +70,10 @@ package Trans.Helpers2 is
    procedure Assoc_Filename_Line (Assoc : in out O_Assoc_List;
                                   Line  : Natural);
 
+   --  Return the string constant for file NAME; reuse the one of the unit being
+   --  translated if possible.
+   function Get_Filename_Node (Name : Name_Id) return O_Dnode;
+
    --  Like Assoc_Filename_Line, but the filename comes from LOC's own
    --  location instead of the design unit currently being translated.
    --  Needed whenever LOC may belong to a different file -- e.g. a port's

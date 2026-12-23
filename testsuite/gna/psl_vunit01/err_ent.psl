@@ -1,0 +1,1 @@
+vunit err_ent (sub) { default clock is rising_edge (clk); a : assert always q = '0'; }

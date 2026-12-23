@@ -1,0 +1,6 @@
+vunit cnt_ent (cnt)
+{
+  default clock is rising_edge (clk);
+  out1 : assert always (val <= max);
+  no_ovf : assert never {ovf = '1'};
+}
