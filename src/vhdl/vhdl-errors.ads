@@ -124,6 +124,11 @@ package Vhdl.Errors is
    --  Location is EXPR.
    procedure Error_Not_Match (Expr: Iir; A_Type: Iir);
 
+   --  EXPR (whose type is known) doesn't match A_TYPE.  If both types have the
+   --  same name (like types declared in different instances of a package), add
+   --  a message to tell where they are declared.
+   procedure Error_Homonym_Types (Expr : Iir; A_Type : Iir);
+
    --  Disp interface mode MODE.
    function Get_Mode_Name (Mode : Iir_Mode) return String;
 

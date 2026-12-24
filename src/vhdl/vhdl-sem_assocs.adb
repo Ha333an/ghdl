@@ -2433,6 +2433,9 @@ package body Vhdl.Sem_Assocs is
             end if;
             Error_Msg_Sem
               (+Inter, "(type of %n is " & Disp_Type_Of (Inter) & ")", +Inter);
+            if In_Conv = Null_Iir and then Out_Conv = Null_Iir then
+               Error_Homonym_Types (Actual, Get_Type (Inter));
+            end if;
             Report_End_Group;
          end if;
          return;
