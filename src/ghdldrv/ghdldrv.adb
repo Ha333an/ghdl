@@ -1035,6 +1035,9 @@ package body Ghdldrv is
                              Success : out Boolean)
    is
       Nil_Opt : String_Acc_Array (2 .. 1);
+
+      --  Last --work= option between files.
+      Work_Opt : String_Acc;
    begin
       if Args'Length = 0 then
          Error ("no file to analyze");
@@ -1049,7 +1052,13 @@ package body Ghdldrv is
       Success := True;
       for I in Args'Range loop
          begin
-            Do_Compile (Cmd, Nil_Opt, Args (I).all, True);
+            if Is_Work_Option (Args (I).all) then
+               Work_Opt := Args (I);
+            elsif Work_Opt = null then
+               Do_Compile (Cmd, Nil_Opt, Args (I).all, True);
+            else
+               Do_Compile (Cmd, (1 => Work_Opt), Args (I).all, True);
+            end if;
          exception
             when Compile_Error =>
                if not Cmd.Flag_Keep_Going then

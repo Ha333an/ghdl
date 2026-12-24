@@ -1093,7 +1093,11 @@ package body Ghdllocal is
       --  Parse all files.
       Error := False;
       for I in Files'Range loop
-         Analyze_One_File (Files (I).all, Error_1);
+         if Is_Work_Option (Files (I).all) then
+            Error_1 := not Switch_Work_Library (Files (I).all, False);
+         else
+            Analyze_One_File (Files (I).all, Error_1);
+         end if;
          Error := Error or Error_1;
       end loop;
 
@@ -2011,12 +2015,34 @@ package body Ghdllocal is
       end if;
    end Extract_Elab_Unit;
 
+   function Is_Work_Option (Arg : String) return Boolean
+   is
+      F : constant Positive := Arg'First;
+   begin
+      return Arg'Length > 7 and then Arg (F .. F + 6) = "--work=";
+   end Is_Work_Option;
+
+   function Switch_Work_Library (Arg : String; Empty : Boolean) return Boolean
+   is
+      Id : Name_Id;
+   begin
+      Id := Libraries.Decode_Work_Option (Arg);
+      if Id = Null_Identifier then
+         return False;
+      end if;
+      Libraries.Work_Library_Name := Id;
+      Libraries.Load_Work_Library (Empty);
+      return True;
+   end Switch_Work_Library;
+
    procedure Expect_Filenames (Args : String_Acc_Array)
    is
       use Errorout;
    begin
       for I in Args'Range loop
-         if Args (I)(Args (I)'First) = '-' then
+         if Args (I)(Args (I)'First) = '-'
+           and then not Is_Work_Option (Args (I).all)
+         then
             Warning_Msg_Option
               (Warnid_Unexpected_Option,
                "no option expected after files, use ./" & Args (I).all);

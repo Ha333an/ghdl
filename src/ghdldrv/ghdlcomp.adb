@@ -514,7 +514,7 @@ package body Ghdlcomp is
    is
       pragma Unreferenced (Cmd);
    begin
-      return "analyze [OPTS] FILEs"
+      return "analyze [OPTS] [--work=LIB] FILEs..."
         & ASCII.LF & "  Analyze one or multiple VHDL files"
         & ASCII.LF & "  aliases: -a, analyse";
    end Get_Short_Help;
@@ -651,9 +651,15 @@ package body Ghdlcomp is
       if Cmd.Flag_Keep_Going then
          Has_Error := False;
          for I in Args'Range loop
-            Id := Name_Table.Get_Identifier (Args (I).all);
             begin
-               Ok := Analyze_File (Id, True);
+               if Is_Work_Option (Args (I).all) then
+                  --  Units with errors aren't in the library.
+                  Libraries.Save_Work_Library;
+                  Ok := Switch_Work_Library (Args (I).all, False);
+               else
+                  Id := Name_Table.Get_Identifier (Args (I).all);
+                  Ok := Analyze_File (Id, True);
+               end if;
             exception
                when Compilation_Error =>
                   Ok := False;
@@ -674,9 +680,17 @@ package body Ghdlcomp is
 
       --  Parse all files.
       for I in Args'Range loop
-         Id := Name_Table.Get_Identifier (Args (I).all);
+         if Is_Work_Option (Args (I).all) then
+            if Errorout.Nbr_Errors = 0 and then not Flag_Expect_Failure then
+               Libraries.Save_Work_Library;
+            end if;
+            Ok := Switch_Work_Library (Args (I).all, False);
+         else
+            Id := Name_Table.Get_Identifier (Args (I).all);
+            Ok := Analyze_File (Id);
+         end if;
 
-         if not Analyze_File (Id) then
+         if not Ok then
             Success := Flag_Expect_Failure;
             return;
          end if;

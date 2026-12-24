@@ -168,8 +168,16 @@ package Ghdllocal is
    --  name is incorrect.
    function Decode_Generic_Override_Option (Opt : String) return Option_State;
 
+   --  Return True iff ARG is a --work=NAME option.  This option is allowed
+   --  between files, to change the work library.
+   function Is_Work_Option (Arg : String) return Boolean;
+
+   --  Use the library specified by ARG (a --work=NAME option) as the work
+   --  library.  Return False in case of error.
+   function Switch_Work_Library (Arg : String; Empty : Boolean) return Boolean;
+
    --  Emit a warning if an argument is not a filename (ie looks like an
-   --  option).
+   --  option).  The --work= options are allowed.
    procedure Expect_Filenames (Args : String_Acc_Array);
 
    --  Return TRUE iff FILENAME cannot introduce Make expansion or shell
