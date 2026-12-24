@@ -626,6 +626,45 @@ package body Synth.Vhdl_Insts is
       end if;
    end Build_Ports_Desc;
 
+   --  Add the layout attribute on the ports created by Build_Ports_Desc.
+   procedure Add_Ports_Layout (Syn_Inst : Synth_Instance_Acc;
+                               M : Module;
+                               Idx : in out Port_Nbr;
+                               Pkind : Port_Kind;
+                               Typ : Type_Acc;
+                               Inter_Type : Node)
+   is
+      Id : Name_Id;
+      Pv : Pval;
+   begin
+      if Typ.Kind in Type_Records then
+         declare
+            Els : constant Node_Flist :=
+              Get_Elements_Declaration_List (Inter_Type);
+         begin
+            for I in Typ.Rec.E'Range loop
+               Add_Ports_Layout
+                 (Syn_Inst, M, Idx, Pkind, Typ.Rec.E (I).Typ,
+                  Get_Type (Get_Nth_Element (Els, Natural (I - 1))));
+            end loop;
+         end;
+      else
+         if Need_Layout (Typ) then
+            Create_Layout_Attribute (Syn_Inst, Inter_Type, Typ, Id, Pv);
+            case Pkind is
+               when Port_In
+                 | Port_Inout =>
+                  Set_Input_Port_Attribute
+                    (M, Idx, Id, Param_Pval_String, Pv);
+               when Port_Out =>
+                  Set_Output_Port_Attribute
+                    (M, Idx, Id, Param_Pval_String, Pv);
+            end case;
+         end if;
+         Idx := Idx + 1;
+      end if;
+   end Add_Ports_Layout;
+
    procedure Build_Port_Desc (Inports : in out Port_Desc_Array;
                               Outports : in out Port_Desc_Array;
                               Input_Idx : in out Port_Nbr;
@@ -910,6 +949,45 @@ package body Synth.Vhdl_Insts is
          pragma Assert (Nbr_Outputs = Outports'Last);
          Set_Ports_Desc (Cur_Module, Inports, Outports);
       end;
+
+      if Flags.Flag_Emit_Layout then
+         Inter := Get_Port_Chain (Decl);
+         Nbr_Inputs := 0;
+         Nbr_Outputs := 0;
+         while Is_Valid (Inter) loop
+            declare
+               Vt : constant Valtyp := Get_Value (Params.Syn_Inst, Inter);
+               Inter_Type : Node;
+               Pkind : Port_Kind;
+               Unused_Val : Value_Acc;
+               Marker : Mark_Type;
+            begin
+               if Get_Kind (Inter) = Iir_Kind_Interface_View_Declaration then
+                  --  TODO: just skip them for now.
+                  Mark_Expr_Pool (Marker);
+                  Count_View_Ports (Get_Mode_View_Indication (Inter), Vt.Typ,
+                                    Unused_Val, Nbr_Inputs, Nbr_Outputs);
+                  Release_Expr_Pool (Marker);
+               else
+                  Inter_Type := Get_Concrete_Type
+                    (Params.Syn_Inst, Get_Type (Inter));
+                  Pkind := Mode_To_Port_Kind (Get_Mode (Inter));
+                  case Pkind is
+                     when Port_In
+                       | Port_Inout =>
+                        Add_Ports_Layout (Params.Syn_Inst, Cur_Module,
+                                          Nbr_Inputs, Pkind,
+                                          Vt.Typ, Inter_Type);
+                     when Port_Out =>
+                        Add_Ports_Layout (Params.Syn_Inst, Cur_Module,
+                                          Nbr_Outputs, Pkind,
+                                          Vt.Typ, Inter_Type);
+                  end case;
+               end if;
+            end;
+            Inter := Get_Chain (Inter);
+         end loop;
+      end if;
 
       Set_Extra (Params.Syn_Inst, Global_Base_Instance, No_Sname);
 

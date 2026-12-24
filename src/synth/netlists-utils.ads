@@ -95,7 +95,12 @@ package Netlists.Utils is
    function Clog2 (W : Width) return Width;
    function Is_Pow2 (W : Width) return Boolean;
 
-   --  Copy attribtues of SRC to DEST.
+   --  Name of the attribute which describes the layout of the net (position
+   --  of the record elements...)
+   Layout_Attribute_Name : constant String := "ghdl_layout";
+
+   --  Copy attributes of SRC to DEST, except the layout as this procedure is
+   --  used for memories (whose net can be different).
    procedure Copy_Instance_Attributes (Dest : Instance; Src : Instance);
 
    --  Extract the first user submodule from TOP.

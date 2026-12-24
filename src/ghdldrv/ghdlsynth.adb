@@ -86,6 +86,8 @@ package body Ghdlsynth is
       P ("    Override the generic NAME of the top unit");
       P ("  --vendor-library=NAME");
       P ("    Any unit from library NAME is a black box");
+      P ("  --emit-layout");
+      P ("    Add an attribute to describe the layout of records and arrays");
       P ("  --no-formal");
       P ("    Neither synthesize assert nor PSL");
       P ("  --no-assert-cover");
@@ -114,6 +116,8 @@ package body Ghdlsynth is
          Synth.Flags.Flag_Formal := False;
       elsif Option = "--formal" then
          Synth.Flags.Flag_Formal := True;
+      elsif Option = "--emit-layout" then
+         Synth.Flags.Flag_Emit_Layout := True;
       elsif Option = "--latches" then
          Netlists.Inference.Flag_Latches := True;
       elsif Option = "--no-assert-cover" then

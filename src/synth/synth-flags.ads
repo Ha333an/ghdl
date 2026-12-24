@@ -86,6 +86,10 @@ package Synth.Flags is
    --  If false, the netlist is flat.
    Flag_Keep_Hierarchy : Boolean := True;
 
+   --  If true, add an attribute on signals and variables whose type is a
+   --  record or an array to describe the position of the elements in the net.
+   Flag_Emit_Layout : Boolean := False;
+
    --  If true, automatically add a cover on PSL asserts to know if the
    --  asserted has been started.
    Flag_Assert_Cover : Boolean := True;
