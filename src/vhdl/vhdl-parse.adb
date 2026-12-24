@@ -10049,6 +10049,10 @@ package body Vhdl.Parse is
            | Tok_Function
            | Tok_Pure
            | Tok_Impure
+         --  package_declaration
+         --  package_body
+         --  package_instantiation_declaration
+           | Tok_Package
          --  type_declaration
            | Tok_Type
          --  subtype_declaration
