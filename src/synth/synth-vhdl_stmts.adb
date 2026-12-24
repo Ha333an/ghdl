@@ -1554,6 +1554,64 @@ package body Synth.Vhdl_Stmts is
       return Res;
    end Is_Assign_Value_Array_Static;
 
+   --  Return True iff exactly one net among VALS and DEFAULT is not LAST_VAL
+   --  (the value before the case statement).  IDX is set to its index in VALS
+   --  or to 0 if that is DEFAULT.
+   function Is_Enable_Case (Vals : Net_Array;
+                            Default : Net;
+                            Last_Val : Net;
+                            Idx : out Int32) return Boolean
+   is
+      Found : Boolean;
+   begin
+      Idx := 0;
+      if Last_Val = No_Net then
+         return False;
+      end if;
+      Found := Default /= Last_Val;
+      for I in Vals'Range loop
+         if Vals (I) /= Last_Val then
+            if Found then
+               return False;
+            end if;
+            Found := True;
+            Idx := I;
+         end if;
+      end loop;
+      return Found;
+   end Is_Enable_Case;
+
+   --  Build the mux2 for a case statement when Is_Enable_Case returned True.
+   --  SEL is the one-hot vector of the choices, whose LSB is for the first
+   --  element of VALS.
+   function Build_Enable_Mux (Ctxt : Context_Acc;
+                              Sel : Net;
+                              Last_Val : Net;
+                              Vals : Net_Array;
+                              Default : Net;
+                              Idx : Int32;
+                              Loc : Location_Type) return Net
+   is
+      En : Net;
+      Res : Net;
+   begin
+      if Idx = 0 then
+         --  Enabled when no choice is selected.
+         if Vals'Length = 1 then
+            En := Sel;
+         else
+            En := Build_Reduce (Ctxt, Id_Red_Or, Sel);
+            Set_Location (En, Loc);
+         end if;
+         Res := Build_Mux2 (Ctxt, En, Default, Last_Val);
+      else
+         En := Build2_Extract (Ctxt, Sel, Uns32 (Idx - Vals'First), 1, Loc);
+         Res := Build_Mux2 (Ctxt, En, Last_Val, Vals (Idx));
+      end if;
+      Set_Location (Res, Loc);
+      return Res;
+   end Build_Enable_Mux;
+
    procedure Synth_Case_Statement_Dynamic
      (C : in out Seq_Context; Stmt : Node; Sel : Valtyp)
    is
@@ -1670,6 +1728,7 @@ package body Synth.Vhdl_Stmts is
          declare
             Wi : constant Wire_Id := Wires (I);
             Last_Val : Net;
+            Enable_Idx : Int32;
             Res_Inst : Instance;
             Res : Net;
             Default : Net;
@@ -1736,6 +1795,16 @@ package body Synth.Vhdl_Stmts is
 
                   if Nbr_Choices = 0 then
                      Res := Default;
+                  elsif Is_Enable_Case (Nets (1 .. Nbr_Choices),
+                                        Default, Last_Val, Enable_Idx)
+                  then
+                     --  Only one alternative changes the value.  Create a
+                     --  mux2 so that it could be recognized as an enable (for
+                     --  a memory).
+                     Res := Build_Enable_Mux (Ctxt, Sel_Net, Last_Val,
+                                              Nets (1 .. Nbr_Choices),
+                                              Default, Enable_Idx,
+                                              Get_Location (Stmt));
                   else
                      Res := Build_Pmux (Ctxt, Sel_Net, Default);
                      Res_Inst := Get_Net_Parent (Res);
