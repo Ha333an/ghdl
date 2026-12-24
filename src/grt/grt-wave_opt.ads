@@ -52,6 +52,9 @@ package Grt.Wave_Opt is
       Column : Natural;
       Level : Natural;
       Kind : Elem_Kind_Type := Not_Found;
+      -- Set for the elements of the paths which start with '!' in the option
+      -- file: the signals that match the path aren't displayed.
+      Excluded : Boolean := False;
       Parent : Elem_Acc := null;
       Next_Sibling, Next_Child : Elem_Acc := null;
    end record;

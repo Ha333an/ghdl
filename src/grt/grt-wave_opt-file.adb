@@ -69,7 +69,12 @@ package body Grt.Wave_Opt.File is
    procedure Diag_C_Version (Version : Version_Type);
 
    -- Parse a line where a signal path is set
-   procedure Parse_Path (Line : in out String; Lineno : Positive);
+   procedure Parse_Path
+     (Line : in out String; Lineno : Positive; Excluded : Boolean);
+
+   -- If the option file has only paths of excluded signals, then all the other
+   -- signals have to be displayed.  Add the corresponding elements.
+   procedure Add_Default_Paths;
 
    procedure Start (Option_File : String; To_Be_Created : Boolean) is
       Stream : FILEs;
@@ -115,8 +120,14 @@ package body Grt.Wave_Opt.File is
 
          if Line (First) = '$' then
             Parse_Version (Line (First .. Last), Lineno);
+         elsif Line (First) = '!' then
+            First := First_Non_Whitespace_Pos (Line (First + 1 .. Last));
+            if First = -1 then
+               Error_Context ("signal path expected after '!'", Lineno, Last);
+            end if;
+            Parse_Path (Line (First .. Last), Lineno, Excluded => True);
          else
-            Parse_Path (Line (First .. Last), Lineno);
+            Parse_Path (Line (First .. Last), Lineno, Excluded => False);
          end if;
 
          <<Continue>> null;
@@ -133,6 +144,8 @@ package body Grt.Wave_Opt.File is
          Warning_S ("No signal path was found in the wave option file," &
                       " then every signals will be displayed.");
          Warning_E;
+      else
+         Add_Default_Paths;
       end if;
 
       fclose (Stream);
@@ -231,7 +244,35 @@ package body Grt.Wave_Opt.File is
              and Trees (Entity).Next_Child = null;
    end Tree_Is_Empty;
 
-   procedure Parse_Path (Line : in out String; Lineno : Positive)
+   procedure Add_Default_Paths
+   is
+      Child, Cursor : Elem_Acc;
+      Updated : Boolean;
+   begin
+      for I in Tree_Index_Type'Range loop
+         Child := Trees (I).Next_Child;
+         while Child /= null loop
+            if not Child.Excluded then
+               return;
+            end if;
+            Child := Child.Next_Sibling;
+         end loop;
+      end loop;
+
+      for I in Tree_Index_Type'Range loop
+         Cursor := Trees (I);
+         Updated := False;
+         Update_Tree (Cursor => Cursor,
+                      Last_Updated => Updated,
+                      Elem_Expr => "**",
+                      Level => 1);
+         -- No warning if there is no such signal.
+         Cursor.Kind := Recursion;
+      end loop;
+   end Add_Default_Paths;
+
+   procedure Parse_Path
+     (Line : in out String; Lineno : Positive; Excluded : Boolean)
    is
       -- Can equal to 0 in case of error (like '.' as a full path)
       First, Last : Natural;
@@ -247,7 +288,7 @@ package body Grt.Wave_Opt.File is
          Tree_Index := Entity;
          Last := Last + 1;
          -- Catch '/' as a full path
-         if Last > Line'Length then
+         if Last > Line'Last then
             Error_Context
               ("invalid signal path", Lineno, Line'First);
          end if;
@@ -294,7 +335,8 @@ package body Grt.Wave_Opt.File is
                       Last_Updated => Tree_Updated,
                       Elem_Expr => Line (First .. Last),
                       Level => Level,
-                      Lineno => Lineno);
+                      Lineno => Lineno,
+                      Excluded => Excluded);
 
          if Last = Line'Last then
             -- If there is the following content in the wave option file :
@@ -313,6 +355,10 @@ package body Grt.Wave_Opt.File is
                -- TODO : destroy Tree_Cursor.Next_Child
                Tree_Cursor.Lineno := Lineno;
                Tree_Cursor.Next_Child := null;
+            elsif not Tree_Updated then
+               -- Same path as a previous line; the last one is used to know
+               -- whether a signal is excluded.
+               Tree_Cursor.Lineno := Lineno;
             end if;
             return;
          end if;
@@ -333,7 +379,8 @@ package body Grt.Wave_Opt.File is
                           Last_Updated : in out Boolean;
                           Elem_Expr : String;
                           Level : Natural;
-                          Lineno : Natural := 0)
+                          Lineno : Natural := 0;
+                          Excluded : Boolean := False)
    is
       Sibling_Cursor, Previous_Sibling_Cursor : Elem_Acc;
       Created_Elem : Elem_Acc;
@@ -350,6 +397,7 @@ package body Grt.Wave_Opt.File is
             Created_Elem.Column := Elem_Expr'First;
             Created_Elem.Level := Level;
             Created_Elem.Parent := Cursor;
+            Created_Elem.Excluded := Excluded;
             -- First element of level ?
             if Previous_Sibling_Cursor = null then
                -- If there is the following content in the wave option file :
@@ -375,7 +423,10 @@ package body Grt.Wave_Opt.File is
             Last_Updated := True;
             return;
          -- Identifier was found in the tree ? Then move to its first child
-         elsif Elem_Expr = Sibling_Cursor.Expr.all then
+         -- (The paths of excluded signals have their own elements).
+         elsif Elem_Expr = Sibling_Cursor.Expr.all
+           and then Excluded = Sibling_Cursor.Excluded
+         then
             Cursor := Sibling_Cursor;
             Last_Updated := False;
             return;
