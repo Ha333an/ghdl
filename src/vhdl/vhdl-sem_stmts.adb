@@ -2317,6 +2317,7 @@ package body Vhdl.Sem_Stmts is
       Label : Name_Id;
       N_Stmt : Iir_Component_Instantiation_Statement;
       Imp : Iir;
+      Prev_Nbr_Errors : constant Natural := Errorout.Nbr_Errors;
    begin
       Call := Get_Procedure_Call (Stmt);
       if Get_Parameter_Association_Chain (Call) = Null_Iir then
@@ -2371,6 +2372,12 @@ package body Vhdl.Sem_Stmts is
                Decl := Get_Chain (Decl);
             end loop;
          end if;
+      end if;
+
+      if Is_Warning_Enabled (Warnid_Sensitivity)
+        and then Nbr_Errors = Prev_Nbr_Errors
+      then
+         Vhdl.Sensitivity_Checks.Check_Concurrent_Procedure_Call (Call);
       end if;
 
       return Stmt;
