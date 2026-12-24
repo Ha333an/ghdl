@@ -316,7 +316,13 @@ package body Ghdlmain is
       Put ("GHDL ");
       Put (Version.Ghdl_Ver);
       Put (' ');
-      Put_Line (Version.Ghdl_Release);
+      Put (Version.Ghdl_Release);
+      if Version_String /= null then
+         --  On the first line, as this is the one copied in reports.
+         Put (", ");
+         Put (Version_String.all);
+      end if;
+      New_Line;
    end Disp_Ghdl_Version;
 
    procedure Perform_Action (Cmd : in out Command_Version;
