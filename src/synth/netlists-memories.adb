@@ -2435,6 +2435,223 @@ package body Netlists.Memories is
       end loop;
    end Create_RAM_Ports;
 
+   --  Subroutine of Convert_To_Memory.
+   --
+   --  A write port may write only a slice of a word, and the slice may be
+   --  selected by a dynamic index (like a byte number):
+   --     mem (addr)(b * 8 + 7 downto b * 8) := v;
+   --  In that case, the first memidx of the address selects the slice, and
+   --  its step is less than the width of the memory.
+   --  Replace such a write by one write per slice (with a static offset),
+   --  enabled when the index is the slice number.
+   procedure Split_Slice_Writes (Ctxt : Context_Acc; Sig : Instance)
+   is
+      type Slices_Data is record
+         --  Width of the memory: the largest first step.
+         Data_Wd : Width;
+         --  Ports whose first step is less than Data_Wd.
+         Slices : Instance_Tables.Instance;
+      end record;
+
+      function Get_Port_Addr (Inst : Instance) return Input is
+      begin
+         case Get_Id (Inst) is
+            when Id_Dyn_Extract =>
+               return Get_Input (Inst, 1);
+            when Dyn_Insert_Module_Id =>
+               return Get_Input (Inst, 2);
+            when others =>
+               raise Internal_Error;
+         end case;
+      end Get_Port_Addr;
+
+      --  Return the first memidx (the one with the smallest step).
+      function Get_First_Memidx (Addr : Net) return Instance
+      is
+         Inst : constant Instance := Get_Net_Parent (Addr);
+      begin
+         case Get_Id (Inst) is
+            when Id_Memidx =>
+               return Inst;
+            when Id_Addidx =>
+               return Get_Input_Instance (Inst, 0);
+            when others =>
+               raise Internal_Error;
+         end case;
+      end Get_First_Memidx;
+
+      function Get_First_Step (Inst : Instance) return Uns32 is
+      begin
+         return Get_Memidx_Step
+           (Get_First_Memidx (Get_Driver (Get_Port_Addr (Inst))));
+      end Get_First_Step;
+
+      procedure Width_Cb (Inst : Instance;
+                          Data : in out Slices_Data;
+                          Fail : out Boolean) is
+      begin
+         Data.Data_Wd := Uns32'Max (Data.Data_Wd, Get_First_Step (Inst));
+         Fail := False;
+      end Width_Cb;
+
+      procedure Width_Foreach_Port is new Foreach_Port
+        (Data_Type => Slices_Data, Cb => Width_Cb);
+
+      procedure Slices_Cb (Inst : Instance;
+                           Data : in out Slices_Data;
+                           Fail : out Boolean) is
+      begin
+         if Get_First_Step (Inst) < Data.Data_Wd then
+            Instance_Tables.Append (Data.Slices, Inst);
+         end if;
+         Fail := False;
+      end Slices_Cb;
+
+      procedure Slices_Foreach_Port is new Foreach_Port
+        (Data_Type => Slices_Data, Cb => Slices_Cb);
+
+      --  Return True iff INST is a write that can be split.
+      function Can_Split (Inst : Instance; Data_Wd : Width) return Boolean
+      is
+         Addr : constant Net := Get_Driver (Get_Port_Addr (Inst));
+         Addr_Inst : constant Instance := Get_Net_Parent (Addr);
+         Memidx : Instance;
+         Step : Uns32;
+         Max : Uns32;
+      begin
+         if Get_Id (Inst) not in Dyn_Insert_Module_Id
+           or else Get_Id (Addr_Inst) /= Id_Addidx
+         then
+            return False;
+         end if;
+
+         --  The remaining of the address must be the address of a word.
+         if Get_Memidx_Step
+           (Get_First_Memidx (Get_Input_Net (Addr_Inst, 1))) /= Data_Wd
+         then
+            return False;
+         end if;
+
+         --  Slices must not overlap, and must be within the word.
+         Memidx := Get_Input_Instance (Addr_Inst, 0);
+         Step := Get_Memidx_Step (Memidx);
+         Max := Get_Memidx_Max (Memidx);
+         return Max >= 1
+           and then Max < Data_Wd / Step
+           and then Get_Width (Get_Input_Net (Inst, 1)) <= Step
+           and then (Get_Param_Uns32 (Inst, 0) + Max * Step
+                       + Get_Width (Get_Input_Net (Inst, 1))) <= Data_Wd;
+      end Can_Split;
+
+      --  Duplicate the memidx/addidx gates of ADDR, as they can be modified
+      --  for each port by Maybe_Remap_Address (which also removes the
+      --  subtraction used to reverse an index).
+      function Copy_Address (Addr : Net) return Net
+      is
+         Inst : constant Instance := Get_Net_Parent (Addr);
+         Memidx : constant Instance := Get_First_Memidx (Addr);
+         Loc : constant Location_Type := Get_Location (Memidx);
+         Idx : Net;
+         Sub : Instance;
+         Cst : Net;
+         Res : Net;
+      begin
+         Idx := Get_Input_Net (Memidx, 0);
+         if Is_Reverse_Range (Memidx) then
+            Sub := Get_Net_Parent (Idx);
+            Cst := Build_Const_UB32
+              (Ctxt, Get_Memidx_Max (Memidx), Get_Width (Idx));
+            Set_Location (Cst, Loc);
+            Idx := Build_Dyadic (Ctxt, Id_Sub, Cst, Get_Input_Net (Sub, 1));
+            Set_Location (Idx, Loc);
+         end if;
+
+         Res := Build_Memidx
+           (Ctxt, Idx, Get_Memidx_Step (Memidx), Get_Memidx_Max (Memidx),
+            Get_Width (Get_Output (Memidx, 0)));
+         Set_Location (Res, Loc);
+
+         if Get_Id (Inst) = Id_Addidx then
+            Res := Build_Addidx
+              (Ctxt, Res, Copy_Address (Get_Input_Net (Inst, 1)));
+            Set_Location (Res, Get_Location (Inst));
+         end if;
+         return Res;
+      end Copy_Address;
+
+      procedure Split (Inst : Instance)
+      is
+         Loc : constant Location_Type := Get_Location (Inst);
+         Off : constant Uns32 := Get_Param_Uns32 (Inst, 0);
+         Addr : constant Net := Get_Input_Net (Inst, 2);
+         Addidx : constant Instance := Get_Net_Parent (Addr);
+         Word_Addr : constant Net := Get_Input_Net (Addidx, 1);
+         Memidx : constant Instance := Get_Input_Instance (Addidx, 0);
+         Step : constant Uns32 := Get_Memidx_Step (Memidx);
+         Idx : constant Net := Extract_Memidx_Addr (Ctxt, Memidx);
+         Mem : Net;
+         Val : Net;
+         En : Net;
+         Slice_En : Net;
+      begin
+         Mem := Disconnect_And_Get (Inst, 0);
+         Val := Disconnect_And_Get (Inst, 1);
+         Disconnect (Get_Input (Inst, 2));
+         if Get_Id (Inst) = Id_Dyn_Insert_En then
+            En := Disconnect_And_Get (Inst, 3);
+         else
+            En := No_Net;
+         end if;
+
+         for I in 0 .. Get_Memidx_Max (Memidx) loop
+            Slice_En := Build_Compare
+              (Ctxt, Id_Eq, Idx, Build_Const_UB32 (Ctxt, I, Get_Width (Idx)));
+            Set_Location (Slice_En, Loc);
+            if En /= No_Net then
+               Slice_En := Build_Dyadic (Ctxt, Id_And, En, Slice_En);
+               Set_Location (Slice_En, Loc);
+            end if;
+            Mem := Build_Dyn_Insert_En
+              (Ctxt, Mem, Val, Copy_Address (Word_Addr), Slice_En,
+               Off + I * Step);
+            Set_Location (Mem, Loc);
+         end loop;
+
+         Redirect_Inputs (Get_Output (Inst, 0), Mem);
+         Remove_Instance (Inst);
+
+         --  Remove the previous address (unless used by another port).
+         Remove_Memidx (Addr);
+      end Split;
+
+      Data : Slices_Data;
+      Ok : Boolean;
+   begin
+      Data.Data_Wd := 0;
+      Width_Foreach_Port (Sig, Data);
+
+      Instance_Tables.Init (Data.Slices, 16);
+      Slices_Foreach_Port (Sig, Data);
+
+      --  Do nothing if a port cannot be handled.
+      Ok := True;
+      for I in Instance_Tables.First .. Instance_Tables.Last (Data.Slices) loop
+         if not Can_Split (Data.Slices.Table (I), Data.Data_Wd) then
+            Ok := False;
+            exit;
+         end if;
+      end loop;
+
+      if Ok then
+         for I in Instance_Tables.First .. Instance_Tables.Last (Data.Slices)
+         loop
+            Split (Data.Slices.Table (I));
+         end loop;
+      end if;
+
+      Instance_Tables.Free (Data.Slices);
+   end Split_Slice_Writes;
+
    --  SIG is the signal/isignal.
    procedure Convert_To_Memory (Ctxt : Context_Acc; Sig : Instance)
    is
@@ -2472,6 +2689,9 @@ package body Netlists.Memories is
       Outs : Net_Array_Acc;
       Ports : Instance_Array_Acc;
    begin
+      --  0. Convert writes to a dynamic slice of a word.
+      Split_Slice_Writes (Ctxt, Sig);
+
       --  1. Walk to count number of insert/extract instances + extract width
       Nbr_Ports := 0;
       Mem_W := 0;
