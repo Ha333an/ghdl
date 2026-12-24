@@ -232,8 +232,8 @@ GHDL supports vunit (Verification Unit) files.
   VHDL design.
 
 * Vunits are used by synthesis, and by simulation with the mcode and the
-  LLVM-JIT backends.  With the other backends (which create an executable),
-  vunits are ignored in simulation.
+  LLVM-JIT backends.  The other backends (which create an executable) do not
+  support vunits.
 
 * In simulation, the vunits bound to the design are in the hierarchy as block
   statements of the architecture.  If the vunit is bound to an entity without
