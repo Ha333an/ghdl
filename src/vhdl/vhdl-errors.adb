@@ -17,6 +17,7 @@
 with Flags; use Flags;
 with Name_Table;
 with Files_Map;
+with Vhdl.Std_Package;
 with Vhdl.Utils; use Vhdl.Utils;
 with Ada.Strings.Unbounded;
 with Std_Names;
@@ -1047,6 +1048,14 @@ package body Vhdl.Errors is
       if Is_Error (Def) then
          return "an erroneous type";
       end if;
+
+      --  Don't display the names of the internal types for literals.
+      if Def = Vhdl.Std_Package.Convertible_Integer_Type_Definition then
+         return "universal_integer";
+      elsif Def = Vhdl.Std_Package.Convertible_Real_Type_Definition then
+         return "universal_real";
+      end if;
+
       Decl := Get_Type_Declarator (Def);
       if Decl /= Null_Iir then
          return Image_Identifier_From_Source (Decl);

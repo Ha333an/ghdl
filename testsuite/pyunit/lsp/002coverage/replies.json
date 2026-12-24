@@ -273,7 +273,25 @@
             }
           },
           "message": "no function declarations for operator \"or\"",
-          "severity": 1
+          "severity": 1,
+          "relatedInformation": [
+            {
+              "location": {
+                "uri": "file://@ROOT@/files/adder.vhdl",
+                "range": {
+                  "start": {
+                    "line": 14,
+                    "character": 20
+                  },
+                  "end": {
+                    "line": 14,
+                    "character": 20
+                  }
+                }
+              },
+              "message": "(types of the operands are boolean and bit)"
+            }
+          ]
         }
       ]
     }
@@ -382,7 +400,25 @@
             }
           },
           "message": "no function declarations for operator \"or\"",
-          "severity": 1
+          "severity": 1,
+          "relatedInformation": [
+            {
+              "location": {
+                "uri": "file://@ROOT@/files/adder.vhdl",
+                "range": {
+                  "start": {
+                    "line": 14,
+                    "character": 20
+                  },
+                  "end": {
+                    "line": 14,
+                    "character": 20
+                  }
+                }
+              },
+              "message": "(types of the operands are boolean and bit)"
+            }
+          ]
         }
       ]
     }
@@ -451,7 +487,25 @@
             }
           },
           "message": "no function declarations for operator \"or\"",
-          "severity": 1
+          "severity": 1,
+          "relatedInformation": [
+            {
+              "location": {
+                "uri": "file://@ROOT@/files/adder.vhdl",
+                "range": {
+                  "start": {
+                    "line": 14,
+                    "character": 20
+                  },
+                  "end": {
+                    "line": 14,
+                    "character": 20
+                  }
+                }
+              },
+              "message": "(types of the operands are boolean and bit)"
+            }
+          ]
         }
       ]
     }

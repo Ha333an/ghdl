@@ -2052,8 +2052,20 @@ package body Vhdl.Sem_Expr is
                Error_Msg_Sem (+Expr, "cannot convert expression to boolean "
                                 & "(no ""??"" found)");
             else
+               Report_Start_Group;
                Error_Msg_Sem (+Expr,
                               "no function declarations for %n", +Expr);
+               if Is_Dyadic then
+                  Error_Msg_Sem
+                    (+Expr, "(types of the operands are "
+                       & Disp_Type_Of (Get_Left (Expr)) & " and "
+                       & Disp_Type_Of (Get_Right (Expr)) & ")");
+               else
+                  Error_Msg_Sem
+                    (+Expr, "(type of the operand is "
+                       & Disp_Type_Of (Get_Operand (Expr)) & ")");
+               end if;
+               Report_End_Group;
             end if;
             Destroy_Iir_List (Overload_List);
             return Null_Iir;
