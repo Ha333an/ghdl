@@ -91,6 +91,17 @@ package body Grt.Disp_Signals is
       Res := Foreach_Scalar_Signal_Traverse (Get_Top_Context);
    end Foreach_Scalar_Signal;
 
+   --  Display the name of process PROC on stdout.  Use the hook as the RTI
+   --  context of a process is not always available.
+   procedure Disp_Process (Proc : Process_Acc) is
+   begin
+      if Proc = null then
+         Put ("*extra*");
+      else
+         Processes.Disp_Process_Name_Hook.all (stdout, Proc);
+      end if;
+   end Disp_Process;
+
    procedure Disp_Context (Ctxt : Rti_Context)
    is
       Blk : Ghdl_Rtin_Block_Acc;
@@ -265,11 +276,7 @@ package body Grt.Disp_Signals is
                      declare
                         Proc : constant Process_Acc := Sig.S.Drivers (I).Proc;
                      begin
-                        if Proc /= null then
-                           Disp_Context (Processes.Get_Rti_Context (Proc));
-                        else
-                           Put ("*extra*");
-                        end if;
+                        Disp_Process (Proc);
                      end;
                      Put (": ");
                      Disp_Transaction
@@ -362,7 +369,7 @@ package body Grt.Disp_Signals is
       Action := Sig.Event_List;
       while Action /= null loop
          Put (stdout, "  wakeup ");
-         Put (stdout, Grt.Processes.Get_Rti_Context (Action.Proc));
+         Disp_Process (Action.Proc);
          New_Line (stdout);
          Action := Action.Next;
       end loop;
@@ -370,8 +377,7 @@ package body Grt.Disp_Signals is
       if Sig.S.Mode_Sig in Mode_Signal_User then
          for I in 1 .. Sig.S.Nbr_Drivers loop
             Put (stdout, "  driven ");
-            Put (stdout,
-                 Grt.Processes.Get_Rti_Context (Sig.S.Drivers (I - 1).Proc));
+            Disp_Process (Sig.S.Drivers (I - 1).Proc);
             New_Line (stdout);
          end loop;
       end if;
