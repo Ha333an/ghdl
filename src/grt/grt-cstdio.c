@@ -14,6 +14,7 @@
     You should have received a copy of the GNU General Public License
     along with this program.  If not, see <gnu.org/licenses>.
 */
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -89,6 +90,36 @@ feof_unlocked (FILE *stream)
   return feof (stream);
 }
 #endif
+
+/* Set when an interrupt is received.  Tested after each cycle.  */
+volatile int grt_interrupted;
+
+static void
+grt_interrupt_handler (int signo)
+{
+  grt_interrupted = 1;
+
+  /* The next one kills the program.  */
+  signal (signo, SIG_DFL);
+}
+
+static void
+grt_install_signal_handler (int signo)
+{
+  void (*prev)(int);
+
+  /* Do not override a handler (or SIG_IGN).  */
+  prev = signal (signo, grt_interrupt_handler);
+  if (prev != SIG_DFL && prev != SIG_ERR)
+    signal (signo, prev);
+}
+
+void
+grt_install_interrupt_handler (void)
+{
+  grt_install_signal_handler (SIGINT);
+  grt_install_signal_handler (SIGTERM);
+}
 
 #ifdef __cplusplus
 }

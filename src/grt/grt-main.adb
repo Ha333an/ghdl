@@ -29,6 +29,7 @@ with Grt.Options; use Grt.Options;
 with Grt.Stats;
 with Grt.Asserts;
 with Grt.Hooks;
+with Grt.Interrupts;
 with Grt.Change_Generics;
 
 --  The following packages are not referenced in this package.
@@ -189,6 +190,8 @@ package body Grt.Main is
       else
          if Status < 0 then
             Error_NF ("simulation failed");
+         elsif Grt.Interrupts.Is_Interrupted then
+            Error_NF ("simulation interrupted");
          elsif Assert_Failure then
             Error_NF ("assertions failed during simulation");
          end if;

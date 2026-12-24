@@ -30,6 +30,7 @@ with Grt.Errors_Exec; use Grt.Errors_Exec;
 with Grt.Options;
 with Grt.Rtis_Addr; use Grt.Rtis_Addr;
 with Grt.Hooks;
+with Grt.Interrupts;
 with Grt.Callbacks; use Grt.Callbacks;
 with Grt.Disp_Signals;
 with Grt.Stats;
@@ -1308,7 +1309,12 @@ package body Grt.Processes is
    is
       use Options;
    begin
-      if (Next_Time > Stop_Time and then Next_Time /= Std_Time'Last)
+      if Grt.Interrupts.Is_Interrupted then
+         Info_S ("simulation interrupted @");
+         Diag_C_Now;
+         Info_E;
+         return True;
+      elsif (Next_Time > Stop_Time and then Next_Time /= Std_Time'Last)
         or else (Current_Time >= Stop_Time and then Next_Time /= Current_Time)
       then
          --  FIXME: Implement with a callback instead ?  This could be done

@@ -64,6 +64,7 @@ with Grt.Errors;
 with Grt.Signals; use Grt.Signals;
 with Grt.Astdio; use Grt.Astdio;
 with Grt.Hooks; use Grt.Hooks;
+with Grt.Interrupts;
 with Grt.To_Strings;
 with Grt.Vstrings; use Grt.Vstrings;
 -- with Grt.Wave_Opt; use Grt.Wave_Opt;
@@ -1019,6 +1020,7 @@ package body Simul.Fst is
       Enum_Maps.Free (Enums);
 
       Register_Cycle_Hook (Fst_Cycle'Access);
+      Grt.Interrupts.Install_Handler;
       Force_Cycle_At (Grt.Options.Wave_Start_Time);
    end Fst_Start;
 

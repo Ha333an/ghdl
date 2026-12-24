@@ -44,6 +44,7 @@ with Grt.Table;
 with Grt.Astdio; use Grt.Astdio;
 with Grt.C; use Grt.C;
 with Grt.Hooks; use Grt.Hooks;
+with Grt.Interrupts;
 with Grt.Rtis; use Grt.Rtis;
 with Grt.Rtis_Addr; use Grt.Rtis_Addr;
 with Grt.Rtis_Utils; use Grt.Rtis_Utils;
@@ -1020,6 +1021,7 @@ package body Grt.Vcd is
       Vcd_Put_End;
 
       Register_Cycle_Hook (Vcd_Cycle'Access);
+      Grt.Interrupts.Install_Handler;
       Force_Cycle_At (Options.Wave_Start_Time);
    end Vcd_Start;
 

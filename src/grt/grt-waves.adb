@@ -34,6 +34,7 @@ with Grt.Errors; use Grt.Errors;
 with Grt.Astdio; use Grt.Astdio;
 with Grt.Callbacks; use Grt.Callbacks;
 with Grt.Hooks; use Grt.Hooks;
+with Grt.Interrupts;
 with Grt.Table;
 with Grt.Avls; use Grt.Avls;
 with Grt.Rtis; use Grt.Rtis;
@@ -1900,6 +1901,7 @@ package body Grt.Waves is
       end if;
 
       Register_Cycle_Hook (Wave_Cycle'Access);
+      Grt.Interrupts.Install_Handler;
 
       fflush (Wave_Stream);
    end Wave_Start;

@@ -220,6 +220,9 @@ Here is the list of the most useful options. For further info, see :ref:`DEV:Deb
 Export waveforms
 ================
 
+When a waveform file is generated, the first interrupt (``SIGINT``, like control-C, or ``SIGTERM``) stops the simulation at
+the end of the current cycle, so that the waveform file is complete.  The next one kills the simulation.
+
 .. NOTE:: All the waveform formats supported by GHDL are also supported by `GTKWave <http://gtkwave.sourceforge.net/>`__.
 
 .. option:: --read-wave-opt=<FILENAME>

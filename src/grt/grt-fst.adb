@@ -49,6 +49,7 @@ with Grt.Signals; use Grt.Signals;
 with Grt.Table;
 with Grt.Astdio; use Grt.Astdio;
 with Grt.Hooks; use Grt.Hooks;
+with Grt.Interrupts;
 with Grt.Rtis; use Grt.Rtis;
 with Grt.Rtis_Types; use Grt.Rtis_Types;
 with Grt.To_Strings;
@@ -675,6 +676,7 @@ package body Grt.Fst is
       end if;
 
       Register_Cycle_Hook (Fst_Cycle'Access);
+      Grt.Interrupts.Install_Handler;
       Force_Cycle_At (Options.Wave_Start_Time);
    end Fst_Start;
 
