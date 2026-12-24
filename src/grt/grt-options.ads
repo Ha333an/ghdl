@@ -132,6 +132,11 @@ package Grt.Options is
    --  Level at which an assert stop the simulation.
    Severity_Stop_Level : Ghdl_E8 := Grt.Severity.Failure_Severity;
 
+   --  For --assert-exit-level
+   --  Level at which an assert makes the exit status not 0, even if it doesn't
+   --  stop the simulation.
+   Severity_Exit_Level : Ghdl_E8 := Grt.Severity.None_Severity;
+
    --  Level at which an assert displays a backtrace.
    Backtrace_Severity : Ghdl_E8 := Grt.Severity.None_Severity;
 

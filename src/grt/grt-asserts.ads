@@ -25,6 +25,14 @@ with Grt.Vhdl_Types; use Grt.Vhdl_Types;
 with Grt.Severity; use Grt.Severity;
 
 package Grt.Asserts is
+   --  Highest severity level reported so far, including by PSL directives.
+   --  Meaningful only if Has_Report is True.  For --assert-exit-level.
+   Has_Report : Boolean := False;
+   Max_Severity : Severity_Level := Note_Severity;
+
+   --  Update the above variables.
+   procedure Record_Severity (Level : Severity_Level);
+
    procedure Inc_Assert_Count (Level : Severity_Level);
 
    function Ghdl_Get_Assert_Count (Level : Ghdl_E8) return Std_Integer_64;

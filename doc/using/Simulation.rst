@@ -67,6 +67,18 @@ Here is the list of the most useful options. For further info, see :ref:`DEV:Deb
   Option :option:`--assert-level=none <--assert-level>` prevents any
   assertion violation from stopping simulation.
 
+.. option:: --assert-exit-level=<LEVEL>
+
+  Select the assertion level at which an assertion violation (or a report)
+  makes ghdl exit with status 1, without stopping the simulation.
+
+  This is useful in scripts: with ``--assert-exit-level=error``, the
+  simulation continues after an assertion violation at the ``error`` level,
+  but the failure can be detected at the end from the exit status.
+
+  By default (``none``), the exit status depends only on assertion violations
+  that stop the simulation.  See :option:`--assert-level`.
+
 .. option:: --backtrace-severity=<LEVEL>
 
   Select the assertion level at which an assertion violation displays a
