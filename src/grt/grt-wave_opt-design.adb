@@ -46,6 +46,12 @@ package body Grt.Wave_Opt.Design is
    -- matched with respectively /top/sub/a, /top/*/b and /top/**/c
    procedure Match_List_Append
      (List : in out Match_List; Tree_Elem : Elem_Acc);
+
+   -- Return True if the design object that matches with the elements of LIST
+   -- is excluded by a path which starts with '!' in the option file.  When
+   -- several paths match, the last one in the file is used.
+   function Is_Excluded (List : Match_List; Is_Signal : Boolean)
+                        return Boolean;
    -- TODO : Deallocate the list somewhere, but the memory gain shouldn't be
    --        significative
 
@@ -135,7 +141,11 @@ package body Grt.Wave_Opt.Design is
       loop
          exit when Parent_Cursor = null;
          Tree_Elem_Cursor := Parent_Cursor.Tree_Elem.Next_Child;
-         if Parent_Cursor.Tree_Elem.Expr.all = "**" then
+         if Parent_Cursor.Tree_Elem.Expr.all = "**"
+           -- If a scope is excluded, exclude all what it contains
+           or else (Parent_Cursor.Tree_Elem.Excluded
+                      and then Tree_Elem_Cursor = null)
+         then
             -- Add the current tree element to the list in the following cases:
             --    Design object : /top/y/x     | Tree element : /top/**/x
             --    Design object : /top/y/x/... | Tree element : /top/**/x/...
@@ -165,6 +175,9 @@ package body Grt.Wave_Opt.Design is
          end loop;
          Parent_Cursor := Parent_Cursor.Next;
       end loop;
+      if Is_Excluded (List, Is_Signal) then
+         return null;
+      end if;
       return List;
    end Find_Cursor;
 
@@ -173,6 +186,51 @@ package body Grt.Wave_Opt.Design is
    begin
       List := new Match_Elem_Type'(Tree_Elem => Tree_Elem, Next => List);
    end Match_List_Append;
+
+   function Is_Excluded (List : Match_List; Is_Signal : Boolean)
+                        return Boolean
+   is
+      Cursor : Match_List;
+      Excluded_Lineno : Natural;
+      Has_Excluded : Boolean;
+   begin
+      Has_Excluded := False;
+      Excluded_Lineno := 0;
+      Cursor := List;
+      while Cursor /= null loop
+         if Cursor.Tree_Elem.Excluded then
+            Has_Excluded := True;
+            if Cursor.Tree_Elem.Next_Child = null
+              and then Cursor.Tree_Elem.Lineno > Excluded_Lineno
+            then
+               Excluded_Lineno := Cursor.Tree_Elem.Lineno;
+            end if;
+         end if;
+         Cursor := Cursor.Next;
+      end loop;
+
+      if not Has_Excluded then
+         return False;
+      end if;
+
+      -- Look for an element that displays the object.
+      Cursor := List;
+      while Cursor /= null loop
+         if not Cursor.Tree_Elem.Excluded then
+            if Excluded_Lineno = 0
+              or else Cursor.Tree_Elem.Lineno > Excluded_Lineno
+            then
+               return False;
+            elsif not Is_Signal and then Cursor.Tree_Elem.Next_Child /= null
+            then
+               -- There may be a signal to display in this scope.
+               return False;
+            end if;
+         end if;
+         Cursor := Cursor.Next;
+      end loop;
+      return True;
+   end Is_Excluded;
 
    function Is_Displayed (Cursor : Match_List) return Boolean is
    begin
@@ -210,7 +268,10 @@ package body Grt.Wave_Opt.Design is
             Diag_C (" : first element of the path not found in design.");
             Diag_C (" More references may follow");
             Warning_E;
-         elsif Cursor.Next_Child = null and then Cursor.Kind = Pkg_Entity then
+         elsif Cursor.Next_Child = null
+           and then Cursor.Kind = Pkg_Entity
+           and then not Cursor.Excluded
+         then
             Warning_S;
             Diag_C_Context (Cursor);
             Diag_C (Cursor.Expr.all);

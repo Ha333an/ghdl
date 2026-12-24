@@ -236,6 +236,15 @@ Export waveforms
      # those of sub3)
      /**/sub3/*/*
 
+     # A path after '!' removes signals.  Do not dump signal mem of sub2
+     !/top/sub2/mem
+
+     # Do not dump the signals of sub4 and of its sub entities
+     !/top/sub4
+
+  When a signal is matched by several paths, the last one in the file is used.
+  If all the paths of the file start with ``!``, then all the other signals are dumped.
+
 .. option:: --write-wave-opt=<FILENAME>
 
   If the wave option file doesn't exist, creates it with all the signals of the design.

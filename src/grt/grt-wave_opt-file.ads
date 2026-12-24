@@ -52,7 +52,8 @@ package Grt.Wave_Opt.File is
                           Last_Updated : in out Boolean;
                           Elem_Expr : String;
                           Level : Natural;
-                          Lineno : Natural := 0);
+                          Lineno : Natural := 0;
+                          Excluded : Boolean := False);
 
    -- Destructor
    procedure Finalize;
