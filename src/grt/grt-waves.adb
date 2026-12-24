@@ -47,6 +47,7 @@ with Grt.Wave_Opt; use Grt.Wave_Opt;
 with Grt.Wave_Opt.File; use Grt.Wave_Opt.File;
 with Grt.Wave_Opt.Design; use Grt.Wave_Opt.Design;
 with Grt.Algos; use Grt.Algos;
+with Grt.Options;
 
 pragma Elaborate_All (Grt.Rtis_Utils);
 pragma Elaborate_All (Grt.Table);
@@ -1875,8 +1876,12 @@ package body Grt.Waves is
 
       --  Write the first snapshot just before running processes for the first
       --  time.  At that point, signals are fully initialized.
-      Register_Callback (Cb_Start_Of_Processes, H, Oneshot,
-                         Wave_Start_Cb'Access);
+      if Options.Wave_Start_Time = 0 then
+         Register_Callback (Cb_Start_Of_Processes, H, Oneshot,
+                            Wave_Start_Cb'Access);
+      else
+         Force_Cycle_At (Options.Wave_Start_Time);
+      end if;
 
       Register_Cycle_Hook (Wave_Cycle'Access);
 
@@ -1923,6 +1928,19 @@ package body Grt.Waves is
       Sig : Ghdl_Signal_Ptr;
       Last : Dump_Table_Index;
    begin
+      if Current_Time < Options.Wave_Start_Time then
+         --  Not yet started.
+         Discard_Changed_Signals;
+         return;
+      elsif Current_Time = Options.Wave_Start_Time and then Current_Time /= 0
+      then
+         --  First dump.
+         Discard_Changed_Signals;
+         Write_Snapshot;
+         Wave_Time := Current_Time;
+         return;
+      end if;
+
       if not In_Cyc then
          Wave_Section ("CYC" & NUL);
          Wave_Put_I64 (Ghdl_I64 (Current_Time));
@@ -1973,6 +1991,11 @@ package body Grt.Waves is
    begin
       if Wave_Stream = NULL_Stream then
          return;
+      end if;
+      if Current_Time > Wave_Time and then Current_Time /= Std_Time'Last then
+         --  The simulation was stopped during a time step: write the last time
+         --  and the last changes.
+         Wave_Cycle;
       end if;
       if In_Cyc then
          Wave_Close_Cyc;

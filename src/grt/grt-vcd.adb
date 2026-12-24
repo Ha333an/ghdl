@@ -1017,6 +1017,7 @@ package body Grt.Vcd is
       Vcd_Put_End;
 
       Register_Cycle_Hook (Vcd_Cycle'Access);
+      Force_Cycle_At (Options.Wave_Start_Time);
    end Vcd_Start;
 
    --  Called before each non delta cycle.
@@ -1024,7 +1025,10 @@ package body Grt.Vcd is
    is
       Time_Displayed : Boolean := False;
    begin
-      if Current_Time = 0 then
+      if Current_Time < Options.Wave_Start_Time then
+         --  Not yet started.
+         return;
+      elsif Current_Time = Options.Wave_Start_Time then
          --  Disp all values.
          Vcd_Put_Time;
          Last_Time_Written := Current_Time;
@@ -1051,6 +1055,11 @@ package body Grt.Vcd is
    procedure Vcd_End is
    begin
       if Vcd_Close /= null then
+         --  If the simulation was stopped during a time step, write the last
+         --  changes.
+         if Current_Time /= Last_Time_Written then
+            Vcd_Cycle;
+         end if;
          --  Output final timestamp to mark end of simulation, but only if
          --  it differs from the last written time and is not Std_Time'Last
          --  (which indicates simulation ended due to no more events).

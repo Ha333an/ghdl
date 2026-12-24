@@ -20,6 +20,7 @@
 --  covered by the GNU General Public License. This exception does not
 --  however invalidate any other reasons why the executable file might be
 --  covered by the GNU Public License.
+with Grt.Vhdl_Types; use Grt.Vhdl_Types;
 with Grt.Callbacks;
 
 package Grt.Hooks is
@@ -61,6 +62,10 @@ package Grt.Hooks is
 
    --  Register an hook which will call PROC after every non-delta cycles.
    procedure Register_Cycle_Hook (Proc : Proc_Hook_Type);
+
+   --  Force a simulation cycle at time T, so that cycle hooks are called at
+   --  that time.  Do nothing if T is 0.
+   procedure Force_Cycle_At (T : Std_Time);
 
    --  Display the description of the hooks.
    procedure Display_Hooks_Desc;

@@ -100,6 +100,7 @@ package body Grt.Options is
       P ("                   files opened in write or append mode (TEXTIO).");
       P (" --read-wave-opt=FILENAME  read a wave option file.");
       P (" --write-wave-opt=FILENAME  write a wave option file.");
+      P (" --wave-start-time=X  do not dump waveforms before time X");
       P (" --psl-report-uncovered Reports all uncovered PSL cover points as");
       P ("                        warning at the end of simulation");
       --  P (" --threads=N       use N threads for simulation");
@@ -505,6 +506,13 @@ package body Grt.Options is
       then
          Wave_Opt.File.Start
            (Option (18 .. Option'Last), To_Be_Created => True);
+      elsif Len > 18 and then Option (1 .. 18) = "--wave-start-time=" then
+         Wave_Start_Time := Parse_Time (Option (19 .. Len));
+         if Wave_Start_Time = -1 then
+            --  In case of error...
+            Wave_Start_Time := 0;
+            return;
+         end if;
       elsif Option = "--psl-report-uncovered" then
          Flag_Psl_Report_Uncovered := True;
       elsif not Grt.Hooks.Call_Option_Hooks (Option) then

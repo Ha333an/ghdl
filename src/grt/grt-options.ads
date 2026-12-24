@@ -122,6 +122,9 @@ package Grt.Options is
    --  Set by --disp-order to diplay evaluation order of signals.
    Disp_Signals_Order : Boolean := False;
 
+   --  Set by --wave-start-time: do not dump waveforms before that time.
+   Wave_Start_Time : Std_Time := 0;
+
    --  Set by --stats to display statistics.
    Flag_Stats : Boolean := False;
 

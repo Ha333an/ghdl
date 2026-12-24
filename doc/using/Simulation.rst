@@ -322,6 +322,14 @@ Export waveforms
   The value is the number of failures (or for cover, the number of times the sequence was covered) so far.
   This is not available with ``--interp``.
 
+.. option:: --wave-start-time=<TIME>
+
+  Do not write waveforms before `TIME`.  The value of all signals is written at
+  that time, and then the changes as usual.  This option applies to all the
+  waveform formats, and reduces the size of the files when the beginning of
+  the simulation is not interesting.  The syntax of `TIME` is the same as for
+  :option:`--stop-time`.
+
 Export hierarchy and references
 ===============================
 

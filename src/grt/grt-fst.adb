@@ -675,15 +675,24 @@ package body Grt.Fst is
       end if;
 
       Register_Cycle_Hook (Fst_Cycle'Access);
+      Force_Cycle_At (Options.Wave_Start_Time);
    end Fst_Start;
+
+   Last_Time : Std_Time := 0;
 
    --  Called before each non delta cycle.
    procedure Fst_Cycle is
    begin
+      if Current_Time < Options.Wave_Start_Time then
+         --  Not yet started.
+         return;
+      end if;
+
       --  Disp values.
       fstWriterEmitTimeChange (Context, Unsigned_64 (Current_Time));
+      Last_Time := Current_Time;
 
-      if Current_Time = 0 then
+      if Current_Time = Options.Wave_Start_Time then
          --  Disp all values.
          for I in Fst_Table.First .. Fst_Table.Last loop
             Fst_Put_Var (I);
@@ -703,6 +712,12 @@ package body Grt.Fst is
    procedure Fst_End is
    begin
       if Context /= Null_fstContext then
+         if Current_Time > Last_Time and then Current_Time /= Std_Time'Last
+         then
+            --  The simulation was stopped during a time step: write the last
+            --  time and the last changes.
+            Fst_Cycle;
+         end if;
          fstWriterClose (Context);
          Context := Null_fstContext;
       end if;

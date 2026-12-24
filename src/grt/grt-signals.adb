@@ -83,6 +83,14 @@ package body Grt.Signals is
       end case;
    end Assign;
 
+   procedure Discard_Changed_Signals is
+   begin
+      for I in Changed_Sig_Table.First .. Changed_Sig_Table.Last loop
+         Changed_Sig_Table.Table (I).Flags.RO_Event := False;
+      end loop;
+      Changed_Sig_Table.Set_Last (0);
+   end Discard_Changed_Signals;
+
    function Read_Value (Value_Ptr : Ghdl_Value_Ptr; Mode : Mode_Type)
      return Value_Union is
    begin

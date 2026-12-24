@@ -380,6 +380,9 @@ package Grt.Signals is
       Table_Low_Bound => 1,
       Table_Initial => 128);
 
+   --  Discard the changes: flush the table and clear RO_Event.
+   procedure Discard_Changed_Signals;
+
    --  Read the value pointed by VALUE_PTR.  It cannot be simply deferred as
    --  pointer alignment may not be correct.
    function Read_Value (Value_Ptr : Ghdl_Value_Ptr; Mode : Mode_Type)

@@ -20,6 +20,7 @@
 --  covered by the GNU General Public License. This exception does not
 --  however invalidate any other reasons why the executable file might be
 --  covered by the GNU Public License.
+with System;
 with Grt.Astdio;
 
 package body Grt.Hooks is
@@ -192,4 +193,22 @@ package body Grt.Hooks is
       end loop;
       return False;
    end Has_Feature;
+
+   procedure Nil_Callback (Arg : System.Address)
+   is
+      pragma Unreferenced (Arg);
+   begin
+      null;
+   end Nil_Callback;
+
+   procedure Force_Cycle_At (T : Std_Time)
+   is
+      H : Callbacks.Callback_Handle;
+      pragma Unreferenced (H);
+   begin
+      if T > 0 then
+         Callbacks.Register_Callback_At
+           (Cb_After_Delay, H, T, Nil_Callback'Access);
+      end if;
+   end Force_Cycle_At;
 end Grt.Hooks;
