@@ -55,6 +55,8 @@ package body Grt.Lib is
    is
       Bt : Backtrace_Addrs;
    begin
+      Record_Severity (Severity);
+
       Report_S;
       Diag_C (Loc.Filename);
       Diag_C (':');

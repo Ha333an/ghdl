@@ -25,8 +25,17 @@ package body Grt.Asserts is
    type Natural_Array is array (Ghdl_E8 range <>) of Std_Integer_64;
    Assert_Count : Natural_Array (Severity_Level) := (others => 0);
 
+   procedure Record_Severity (Level : Severity_Level) is
+   begin
+      if not Has_Report or else Level > Max_Severity then
+         Max_Severity := Level;
+         Has_Report := True;
+      end if;
+   end Record_Severity;
+
    procedure Inc_Assert_Count (Level : Severity_Level) is
    begin
+      Record_Severity (Level);
       Assert_Count (Level) := Assert_Count (Level) + 1;
    end Inc_Assert_Count;
 
@@ -38,5 +47,6 @@ package body Grt.Asserts is
    procedure Ghdl_Clear_Assert_Count is
    begin
       Assert_Count := (others => 0);
+      Has_Report := False;
    end Ghdl_Clear_Assert_Count;
 end Grt.Asserts;

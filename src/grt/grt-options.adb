@@ -85,6 +85,7 @@ package body Grt.Options is
       P (" --help, -h        disp this help");
       P (" --assert-level=LEVEL   stop simulation if assert at LEVEL");
       P ("       LEVEL is note,warning,error,failure,none");
+      P (" --assert-exit-level=LEVEL  exit with status 1 if assert at LEVEL");
       P (" --backtrace-severity=LEVEL  display a backtrace for assertions");
       P (" --ieee-asserts=POLICY  enable or disable asserts from IEEE");
       P ("       POLICY is enable, disable, disable-at-0");
@@ -368,6 +369,16 @@ package body Grt.Options is
             Level := Parse_Severity ("--assert-level", Option (16 .. Len));
             if Level <= None_Severity then
                Severity_Stop_Level := Level;
+            end if;
+         end;
+      elsif Len > 20 and then Option (1 .. 20) = "--assert-exit-level=" then
+         declare
+            Level : Ghdl_E8;
+         begin
+            Level := Parse_Severity
+              ("--assert-exit-level", Option (21 .. Len));
+            if Level <= None_Severity then
+               Severity_Exit_Level := Level;
             end if;
          end;
       elsif Len > 21 and then Option (1 .. 21) = "--backtrace-severity=" then

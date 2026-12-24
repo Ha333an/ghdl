@@ -27,6 +27,7 @@ with Grt.Processes;
 with Grt.Signals;
 with Grt.Options; use Grt.Options;
 with Grt.Stats;
+with Grt.Asserts;
 with Grt.Hooks;
 with Grt.Change_Generics;
 
@@ -163,7 +164,9 @@ package body Grt.Main is
       return Run_Through_Longjump (Grt.Processes.Simulation'Access);
    end Run_Simul;
 
-   procedure Run_Finish (Status : Integer) is
+   procedure Run_Finish (Status : Integer)
+   is
+      Assert_Failure : Boolean;
    begin
       Grt.Processes.Simulation_Finish;
 
@@ -173,14 +176,21 @@ package body Grt.Main is
          Disp_Stats_Hook (0);
       end if;
 
+      --  For --assert-exit-level.  After the finalizers, as they can report
+      --  failures of PSL directives.
+      Assert_Failure := Grt.Asserts.Has_Report
+        and then Grt.Asserts.Max_Severity >= Severity_Exit_Level;
+
       if Expect_Failure then
-         if Status >= 0 then
+         if Status >= 0 and not Assert_Failure then
             Expect_Failure := False;
             Error_NF ("error expected, but none occurred");
          end if;
       else
          if Status < 0 then
             Error_NF ("simulation failed");
+         elsif Assert_Failure then
+            Error_NF ("assertions failed during simulation");
          end if;
       end if;
    end Run_Finish;
