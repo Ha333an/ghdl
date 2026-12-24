@@ -49,7 +49,7 @@ Analysis [``-a``]
 
 Analyzes/compiles one or more files, and creates an object file for each source file.
 Any argument starting with a dash is an option, the others are filenames.
-No options are allowed after a filename argument.
+No options are allowed after a filename argument, except ``--work=NAME``, which sets the library of the next files.
 GHDL analyzes each filename in the given order, and stops the analysis in case of error (remaining files are not
 analyzed).  With option ``--keep-going``, the remaining files are analyzed, all the errors are reported, and the units
 without errors are saved in the library.  The exit status is still an error.
@@ -636,6 +636,7 @@ Some warnings are reported only during analysis, others during elaboration.
   Currently, the following checks are executed:
     - Incomplete sensitivity lists (Missing signals)
     - Over-specified sensitivity lists (Redundant signals)
+    - Concurrent calls of a procedure which reads signals that are not parameters (the call is not sensitive to them)
 
   .. ATTENTION::
     Sensitivity lists with indexed, selected or sliced names might generate
