@@ -13,7 +13,12 @@ esac
 
 if $has_kill && ghdl_has_feature repro vcd; then
     # Do not use the simulate function, to get the pid.
-    "$GHDL" -r $GHDL_STD_FLAGS $GHDL_FLAGS repro --vcd=repro.vcd > repro.out &
+    # The simulation never stops by itself.  Limit the cpu time (the limit is
+    # inherited) so that it cannot run forever in case of failure.
+    (
+        ulimit -t 60
+        exec "$GHDL" -r $GHDL_STD_FLAGS $GHDL_FLAGS repro --vcd=repro.vcd
+    ) > repro.out &
     pid=$!
 
     # Wait until the simulation is started.
@@ -23,6 +28,7 @@ if $has_kill && ghdl_has_feature repro vcd; then
         n=$((n + 1))
     done
 
+    # Only the ghdl process receives the signal, but the simulation has to stop.
     kill -TERM $pid
     if wait $pid; then
         echo "failure expected"

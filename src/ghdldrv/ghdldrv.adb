@@ -124,6 +124,16 @@ package body Ghdldrv is
 
    procedure Disp_Long_Help (Cmd : Command_Comp);
 
+   procedure Disp_Command (Program_Name : String; Args : String_Acc_Array) is
+   begin
+      Put (Program_Name);
+      for I in Args'Range loop
+         Put (' ');
+         Put (Args (I).all);
+      end loop;
+      New_Line;
+   end Disp_Command;
+
    --  Display the program spawned in Flag_Disp_Commands is TRUE.
    --  Return the exit status.
    function My_Spawn_Status
@@ -131,12 +141,7 @@ package body Ghdldrv is
      return Integer is
    begin
       if Cmd.Flag_Disp_Commands then
-         Put (Program_Name);
-         for I in Args'Range loop
-            Put (' ');
-            Put (Args (I).all);
-         end loop;
-         New_Line;
+         Disp_Command (Program_Name, Args);
       end if;
       return Spawn (Program_Name, Args);
    end My_Spawn_Status;
@@ -1378,14 +1383,27 @@ package body Ghdldrv is
    procedure Run_Design
      (Cmd : Command_Comp'Class; Exec : String_Acc; Args : String_Acc_Array)
    is
+      Path : String_Acc;
       Status : Integer;
    begin
       if Is_Absolute_Path (Exec.all) then
-         Status := My_Spawn_Status (Cmd, Exec.all, Args);
+         Path := Exec;
       else
-         Status := My_Spawn_Status
-           (Cmd, '.' & Get_Directory_Separator & Exec.all, Args);
+         Path := new String'('.' & Get_Directory_Separator & Exec.all);
       end if;
+
+      if Cmd.Flag_Disp_Commands then
+         Disp_Command (Path.all, Args);
+      end if;
+
+      --  Replace this process by the simulation, so that a signal sent to
+      --  ghdl interrupts the simulation.  Otherwise the simulation would
+      --  continue in background.
+      Flush;
+      Filesystem.Exec (Path.all, Args);
+
+      --  Not possible, create a process.
+      Status := Spawn (Path.all, Args);
       Set_Exit_Status (Exit_Status (Status));
    end Run_Design;
 

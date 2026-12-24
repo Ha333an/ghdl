@@ -37,6 +37,11 @@ package body Simple_IO is
       Ada.Text_IO.New_Line;
    end New_Line;
 
+   procedure Flush is
+   begin
+      Ada.Text_IO.Flush;
+   end Flush;
+
    procedure Put_Err (S : String) is
    begin
       Ada.Text_IO.Put (Ada.Text_IO.Standard_Error, S);

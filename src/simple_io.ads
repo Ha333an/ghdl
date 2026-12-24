@@ -20,6 +20,9 @@ package Simple_IO is
    procedure Put_Line (S : String);
    procedure New_Line;
 
+   --  Write the buffered characters of the standard output.
+   procedure Flush;
+
    procedure Put_Err (S : String);
    procedure Put_Err (C : Character);
    procedure Put_Line_Err (S : String);

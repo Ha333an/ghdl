@@ -226,6 +226,38 @@ package body Filesystem is
       return GNAT.OS_Lib.Spawn (Command, Nargs);
    end Spawn;
 
+   procedure Exec (Command : String; Args : String_Acc_Array)
+   is
+      use System;
+      Nul : constant Character := Character'Val (0);
+
+      function Execv (Path : Address; Argv : Address) return Integer;
+      pragma Import (C, Execv);
+
+      --  The program name, the arguments and the final null pointer.
+      Argv : array (0 .. Args'Length + 1) of Address;
+      pragma Convention (C, Argv);
+      Arg : String_Acc;
+      Status : Integer;
+      pragma Unreferenced (Status);
+   begin
+      if GNAT.OS_Lib.Directory_Separator = '\' then
+         --  On windows, execv creates a new process and doesn't wait for it.
+         return;
+      end if;
+
+      --  The strings are never freed, as this process is replaced.
+      Arg := new String'(Command & Nul);
+      Argv (0) := Arg (Arg'First)'Address;
+      for I in 1 .. Args'Length loop
+         Arg := new String'(Args (Args'First + I - 1).all & Nul);
+         Argv (I) := Arg (Arg'First)'Address;
+      end loop;
+      Argv (Argv'Last) := Null_Address;
+
+      Status := Execv (Argv (0), Argv'Address);
+   end Exec;
+
    function Strlen (S : Thin_String_Ptr) return Natural;
    pragma Import (C, Strlen);
 

@@ -100,6 +100,12 @@ package Filesystem is
    --  (argv[0] is built from Command argument).
    function Spawn (Command : String; Args : String_Acc_Array) return Integer;
 
+   --  Replace the current process by the execution of COMMAND, so that the
+   --  signals sent to the current process are received by COMMAND.
+   --  Return only if this is not possible: on failure or if not supported by
+   --  the system.
+   procedure Exec (Command : String; Args : String_Acc_Array);
+
    --  Return the environment variable NAME.
    --  Return null if it doesn't exist.
    function Getenv (Name : String) return String_Acc;
