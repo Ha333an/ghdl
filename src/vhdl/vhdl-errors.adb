@@ -1125,13 +1125,58 @@ package body Vhdl.Errors is
          "(" & Disp_Node (Callee) & " is defined here)", Callee);
    end Error_Pure;
 
+   procedure Error_Homonym_Types (Expr : Iir; A_Type : Iir)
+   is
+      --  Return the declaration of the type of DEF, or Null_Iir.
+      function Get_Declarator (Def : Iir) return Iir
+      is
+         Res : Iir;
+      begin
+         if Def = Null_Iir
+           or else Is_Error (Def)
+           or else Get_Kind (Def) not in Iir_Kinds_Type_And_Subtype_Definition
+         then
+            return Null_Iir;
+         end if;
+         Res := Get_Type_Declarator (Get_Base_Type (Def));
+         if Res = Null_Iir or else Get_Parent (Res) = Null_Iir then
+            return Null_Iir;
+         end if;
+         return Res;
+      end Get_Declarator;
+
+      Expr_Decl : constant Iir := Get_Declarator (Get_Type (Expr));
+      Type_Decl : constant Iir := Get_Declarator (A_Type);
+      Expr_Parent, Type_Parent : Iir;
+   begin
+      if Expr_Decl = Null_Iir
+        or else Type_Decl = Null_Iir
+        or else Expr_Decl = Type_Decl
+        or else Get_Identifier (Expr_Decl) /= Get_Identifier (Type_Decl)
+      then
+         return;
+      end if;
+
+      Expr_Parent := Get_Parent (Expr_Decl);
+      Type_Parent := Get_Parent (Type_Decl);
+      if Expr_Parent = Type_Parent then
+         return;
+      end if;
+      Error_Msg_Sem
+        (+Expr, "(these are different types: the type of %n is declared in %n,"
+           & " the expected one in %n)", (+Expr, +Expr_Parent, +Type_Parent));
+   end Error_Homonym_Types;
+
    procedure Error_Not_Match (Expr: Iir; A_Type: Iir) is
    begin
       if Is_Error (A_Type) then
          --  Cascade error message.
          return;
       end if;
+      Report_Start_Group;
       Error_Msg_Sem (+Expr, "can't match %n with type %n", (+Expr, +A_Type));
+      Error_Homonym_Types (Expr, A_Type);
+      Report_End_Group;
    end Error_Not_Match;
 
    function Get_Mode_Name (Mode : Iir_Mode) return String is
