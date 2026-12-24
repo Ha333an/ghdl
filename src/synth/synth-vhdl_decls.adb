@@ -16,8 +16,8 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <gnu.org/licenses>.
 
-with Types; use Types;
 with Areapools;
+with Name_Table;
 with Errorout; use Errorout;
 
 with Netlists.Builders; use Netlists.Builders;
@@ -70,6 +70,113 @@ package body Synth.Vhdl_Decls is
       end case;
    end Mode_To_Port_Kind;
 
+   --  Return the layout of type TYP, whose node is ATYPE, as a string:
+   --    LAYOUT ::= WIDTH
+   --             | '{' NAME ':' OFFSET '=' LAYOUT { ';' ... } '}'
+   --             | '[' LEFT ':' RIGHT ']' LAYOUT
+   --  OFFSET is the position of the LSB of a record element in the record.
+   --  The last element of an array is in the LSBs.
+   function Get_Layout (Syn_Inst : Synth_Instance_Acc;
+                        Atype : Node;
+                        Typ : Type_Acc) return String
+   is
+      function Image (V : Int64) return String
+      is
+         Res : constant String := Int64'Image (V);
+      begin
+         if Res (Res'First) = ' ' then
+            return Res (Res'First + 1 .. Res'Last);
+         else
+            return Res;
+         end if;
+      end Image;
+
+      Els : Iir_Flist;
+
+      --  Layout of record elements from IDX.
+      function Get_Elements_Layout (First, Last : Natural) return String
+      is
+         Mid : Natural;
+         El : Node;
+      begin
+         if First > Last then
+            return "";
+         elsif First = Last then
+            El := Get_Nth_Element (Els, First);
+            declare
+               E : Rec_El_Type renames Typ.Rec.E (Iir_Index32 (First + 1));
+            begin
+               return Name_Table.Image (Get_Identifier (El))
+                 & ':' & Image (Int64 (E.Offs.Net_Off))
+                 & '=' & Get_Layout (Syn_Inst, Get_Type (El), E.Typ);
+            end;
+         else
+            Mid := (First + Last) / 2;
+            return Get_Elements_Layout (First, Mid)
+              & ';' & Get_Elements_Layout (Mid + 1, Last);
+         end if;
+      end Get_Elements_Layout;
+
+      Btype : Node;
+   begin
+      if Typ.W = 0 then
+         --  Nothing in the net (like null arrays).
+         return "0";
+      end if;
+
+      --  A subtype can also denote an interface type.
+      Btype := Get_Base_Type (Get_Concrete_Type (Syn_Inst, Atype));
+      Btype := Get_Base_Type (Get_Concrete_Type (Syn_Inst, Btype));
+
+      case Typ.Kind is
+         when Type_Record =>
+            Els := Get_Elements_Declaration_List (Btype);
+            return '{' & Get_Elements_Layout (0, Flist_Last (Els)) & '}';
+         when Type_Array =>
+            return '[' & Image (Int64 (Typ.Abound.Left))
+              & ':' & Image (Int64 (Typ.Abound.Right)) & ']'
+              & Get_Layout (Syn_Inst,
+                            (if Typ.Alast then Get_Element_Subtype (Btype)
+                             else Btype),
+                            Typ.Arr_El);
+         when others =>
+            return Image (Int64 (Typ.W));
+      end case;
+   end Get_Layout;
+
+   function Need_Layout (Typ : Type_Acc) return Boolean is
+   begin
+      return Flags.Flag_Emit_Layout
+        and then Typ.Kind in Type_Array | Type_Record
+        and then Typ.W > 0;
+   end Need_Layout;
+
+   procedure Create_Layout_Attribute (Syn_Inst : Synth_Instance_Acc;
+                                      Atype : Node;
+                                      Typ : Type_Acc;
+                                      Id : out Name_Id;
+                                      Pv : out Pval)
+   is
+      Layout : constant String := Get_Layout (Syn_Inst, Atype, Typ);
+      Off : Natural;
+      Word : Uns32;
+   begin
+      Id := Name_Table.Get_Identifier (Layout_Attribute_Name);
+      Pv := Create_Pval2 (Layout'Length * 8);
+      --  The last character is in the LSBs.
+      Off := 0;
+      while Off < Layout'Length loop
+         Word := 0;
+         for I in 0 .. 3 loop
+            exit when Off + I >= Layout'Length;
+            Word := Word or Shift_Left
+              (Character'Pos (Layout (Layout'Last - Off - I)), 8 * I);
+         end loop;
+         Write_Pval (Pv, Uns32 (Off / 4), (Word, 0));
+         Off := Off + 4;
+      end loop;
+   end Create_Layout_Attribute;
+
    function Create_Var_Wire (Syn_Inst : Synth_Instance_Acc;
                              Decl : Node;
                              Kind : Wire_Kind;
@@ -96,6 +203,18 @@ package body Synth.Vhdl_Decls is
          Value := Build_Signal (Ctxt, Name, W);
       end if;
       Set_Location (Value, Decl);
+
+      if Need_Layout (Init.Typ) then
+         declare
+            Id : Name_Id;
+            Pv : Pval;
+         begin
+            Create_Layout_Attribute
+              (Syn_Inst, Get_Type (Decl), Init.Typ, Id, Pv);
+            Set_Instance_Attribute
+              (Get_Net_Parent (Value), Id, Param_Pval_String, Pv);
+         end;
+      end if;
 
       Set_Wire_Gate (Wid, Value);
       return Create_Value_Wire (Wid, Init.Typ, Instance_Pool);

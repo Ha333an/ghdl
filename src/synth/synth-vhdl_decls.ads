@@ -16,6 +16,7 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <gnu.org/licenses>.
 
+with Types; use Types;
 with Vhdl.Nodes; use Vhdl.Nodes;
 
 with Elab.Vhdl_Context; use Elab.Vhdl_Context;
@@ -34,6 +35,18 @@ package Synth.Vhdl_Decls is
 
    --  Convert MT to a Pval.
    function Memtyp_To_Pval (Mt : Memtyp) return Pval;
+
+   --  Return True if a layout attribute has to be created for a net of type
+   --  TYP.
+   function Need_Layout (Typ : Type_Acc) return Boolean;
+
+   --  Create the name ID and the (string) value PV of the layout attribute for
+   --  a net of type TYP.  ATYPE is the node of the type.
+   procedure Create_Layout_Attribute (Syn_Inst : Synth_Instance_Acc;
+                                      Atype : Node;
+                                      Typ : Type_Acc;
+                                      Id : out Name_Id;
+                                      Pv : out Pval);
 
    procedure Synth_Constant_Declaration (Syn_Inst : Synth_Instance_Acc;
                                          Decl : Node;

@@ -128,6 +128,37 @@ In addition to those options, there are some synthesis specific options.
 
     $ ghdl --synth --std=08 --vendor-library=vendorlib [library.]top_unit [arch]
 
+.. option:: --emit-layout
+
+  Describe the elements of records and arrays.  In the netlist, a signal, a
+  variable or a port whose type is a record or an array of composite elements
+  is a single vector.  With this option, the attribute ``ghdl_layout`` is added
+  on it to give the position of the elements.  The value of the attribute is a
+  string::
+
+    LAYOUT ::= WIDTH
+             | '{' NAME ':' OFFSET '=' LAYOUT { ';' NAME ':' OFFSET '=' LAYOUT } '}'
+             | '[' LEFT ':' RIGHT ']' LAYOUT
+
+  ``WIDTH`` is the number of bits of a scalar or of a vector, and ``OFFSET`` is
+  the position of the least significant bit of a record element within the
+  record.  ``LEFT`` and ``RIGHT`` are the bounds of an array; the rightmost
+  element is in the least significant bits.
+
+  For example, the attribute of a signal of this type is
+  ``{data:0=8;valid:8=1;count:9=4}``::
+
+    type state_t is record
+      data  : std_logic_vector (7 downto 0);
+      valid : std_logic;
+      count : unsigned (3 downto 0);
+    end record;
+
+  The Yosys plugin uses this attribute to create a wire for each element (like
+  ``r.count``), so that they are visible in the traces of formal verification.
+
+  There is no attribute for memories, nor for ports declared with a mode view.
+
 Assertions, PSL and formal verification
 =======================================
 

@@ -17,6 +17,7 @@
 --  along with this program.  If not, see <gnu.org/licenses>.
 
 with Mutils;
+with Name_Table;
 
 with Netlists.Gates; use Netlists.Gates;
 
@@ -327,14 +328,18 @@ package body Netlists.Utils is
 
    procedure Copy_Instance_Attributes (Dest : Instance; Src : Instance)
    is
+      Layout_Name : constant Name_Id :=
+        Name_Table.Get_Identifier (Layout_Attribute_Name);
       Attr : Attribute;
    begin
       Attr := Get_Instance_First_Attribute (Src);
       while Attr /= No_Attribute loop
-         Set_Instance_Attribute (Dest,
-                                 Get_Attribute_Name (Attr),
-                                 Get_Attribute_Type (Attr),
-                                 Get_Attribute_Pval (Attr));
+         if Get_Attribute_Name (Attr) /= Layout_Name then
+            Set_Instance_Attribute (Dest,
+                                    Get_Attribute_Name (Attr),
+                                    Get_Attribute_Type (Attr),
+                                    Get_Attribute_Pval (Attr));
+         end if;
          Attr := Get_Attribute_Next (Attr);
       end loop;
    end Copy_Instance_Attributes;
