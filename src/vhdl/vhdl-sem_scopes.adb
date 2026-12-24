@@ -422,6 +422,14 @@ package body Vhdl.Sem_Scopes is
          return;
       end if;
 
+      if Get_Kind (Decl) in Iir_Kinds_Concurrent_Statement
+        and then Get_Kind (Prev_Decl) in Iir_Kinds_Concurrent_Statement
+      then
+         --  Do not warn when a label hides a label (eg: within a generate
+         --  statement), as they are identified by their path.
+         return;
+      end if;
+
       if Decl = Prev_Decl then
          --  Can happen in configuration.  No real hidding.
          return;
