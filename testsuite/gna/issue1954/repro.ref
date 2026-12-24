@@ -1,0 +1,14 @@
+repro [entity]
++-g [generic] := 7
+`-behav [arch]
+  +-s [signal]
+  `-dut [instance]
+    `-child [entity]
+      +-w [generic] := 8
+      +-s [generic] := "abc"
+      +-b [generic] := true
+      +-v [generic] := "1010"
+      +-t [generic] := 3000000 fs
+      +-i [port in]
+      `-behav [arch]
+std.standard [package]
