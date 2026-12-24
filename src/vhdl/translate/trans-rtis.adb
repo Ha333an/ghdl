@@ -821,8 +821,13 @@ package body Trans.Rtis is
       function Get_Depth_From_Var (Var : Var_Type) return Rti_Depth_Type;
 
       --  Set the scope of the current block.
-      procedure Set_Rti_Scope (Scope : Var_Scope_Acc);
+      --  If the current block is an architecture, ENTITY is the scope of its
+      --  entity (they have the same depth and the same address).
+      procedure Set_Rti_Scope (Scope : Var_Scope_Acc;
+                               Entity : Var_Scope_Acc := null);
 
+      --  Return True if SCOPE is the scope of the current block or of an
+      --  enclosing block.
       function Is_Rti_Scope (Scope : Var_Scope_Acc) return Boolean;
 
       --  Return True if VAR is not directly in the current block, but in a
@@ -885,58 +890,117 @@ package body Trans.Rtis is
 
       Free_List : Rti_Array_List_Acc := null;
 
-      procedure Set_Rti_Scope (Scope : Var_Scope_Acc) is
+      --  Scopes of the current block and of the enclosing blocks, indexed by
+      --  their depth.
+      type Scopes_Array is
+        array (Rti_Depth_Type range 0 .. Rti_Depth_Path_Flag - 1)
+        of Var_Scope_Acc;
+      Scopes : Scopes_Array := (others => null);
+
+      --  Likewise, but for the entity of an architecture.
+      Entity_Scopes : Scopes_Array := (others => null);
+
+      procedure Set_Rti_Scope (Scope : Var_Scope_Acc;
+                               Entity : Var_Scope_Acc := null) is
       begin
          Cur_Block.Scope := Scope;
+         Scopes (Cur_Block.Depth) := Scope;
+         Entity_Scopes (Cur_Block.Depth) := Entity;
       end Set_Rti_Scope;
 
-      function Is_Rti_Scope (Scope : Var_Scope_Acc) return Boolean is
+      --  If SCOPE is the scope of the current block or of an enclosing block,
+      --  set DEPTH to the depth of the block.
+      procedure Find_Rti_Scope (Scope : Var_Scope_Acc;
+                                Depth : out Rti_Depth_Type;
+                                Found : out Boolean) is
       begin
-         return Scope = Cur_Block.Scope;
-      end Is_Rti_Scope;
-
-      --  Search the outermost scope of VAR up to the current block.
-      --  Return Link_Decl if it is a global variable, Link_Field if it is
-      --  the current block (but not directly) and Link_None otherwise.
-      function Get_Outer_Link (Var : Var_Type) return Scope_Link_Type
-      is
-         Scope : Var_Scope_Acc;
-      begin
-         if Var = Null_Var or else not Is_Var_Field (Var) then
-            return Link_None;
-         end if;
-         Scope := Get_Var_Scope (Var);
+         Found := True;
+         Depth := Cur_Block.Depth;
          if Scope = Cur_Block.Scope then
-            return Link_None;
+            return;
          end if;
          loop
-            case Get_Scope_Link (Scope.all) is
+            if Scopes (Depth) = Scope or else Entity_Scopes (Depth) = Scope
+            then
+               return;
+            end if;
+            exit when Depth = 0;
+            Depth := Depth - 1;
+         end loop;
+         Found := False;
+      end Find_Rti_Scope;
+
+      function Is_Rti_Scope (Scope : Var_Scope_Acc) return Boolean
+      is
+         Depth : Rti_Depth_Type;
+         Found : Boolean;
+      begin
+         Find_Rti_Scope (Scope, Depth, Found);
+         return Found;
+      end Is_Rti_Scope;
+
+      --  Search the outermost scope of VAR up to the current block or to an
+      --  enclosing block.
+      --  Set LINK to Link_Decl if it is a global variable, to Link_Field if
+      --  it is a block (but not directly) and to Link_None otherwise.
+      --  Set DEPTH to the depth of the block.
+      procedure Get_Outer_Link (Var : Var_Type;
+                                Link : out Scope_Link_Type;
+                                Depth : out Rti_Depth_Type)
+      is
+         Scope : Var_Scope_Acc;
+         Found : Boolean;
+      begin
+         Depth := Cur_Block.Depth;
+         if Var = Null_Var or else not Is_Var_Field (Var) then
+            Link := Link_None;
+            return;
+         end if;
+         Scope := Get_Var_Scope (Var);
+         Find_Rti_Scope (Scope, Depth, Found);
+         if Found then
+            Link := Link_None;
+            return;
+         end if;
+         loop
+            Link := Get_Scope_Link (Scope.all);
+            case Link is
                when Link_None =>
-                  return Link_None;
+                  Depth := Cur_Block.Depth;
+                  return;
                when Link_Decl =>
-                  return Link_Decl;
+                  --  In a global variable.  No depth.
+                  Depth := 0;
+                  return;
                when Link_Field
                  | Link_Field_Ptr =>
                   Scope := Get_Scope_Parent (Scope.all);
-                  if Scope = Cur_Block.Scope then
-                     return Link_Field;
+                  Find_Rti_Scope (Scope, Depth, Found);
+                  if Found then
+                     Link := Link_Field;
+                     return;
                   end if;
             end case;
          end loop;
       end Get_Outer_Link;
 
-      function Is_Path_Var (Var : Var_Type) return Boolean is
+      function Is_Path_Var (Var : Var_Type) return Boolean
+      is
+         Link : Scope_Link_Type;
+         Depth : Rti_Depth_Type;
       begin
-         return Get_Outer_Link (Var) /= Link_None;
+         Get_Outer_Link (Var, Link, Depth);
+         return Link /= Link_None;
       end Is_Path_Var;
 
-      function Get_Depth_From_Var (Var : Var_Type) return Rti_Depth_Type is
+      function Get_Depth_From_Var (Var : Var_Type) return Rti_Depth_Type
+      is
+         Link : Scope_Link_Type;
+         Depth : Rti_Depth_Type;
       begin
-         if Get_Outer_Link (Var) = Link_Decl then
-            --  In a global variable.  No depth.
-            return 0;
-         elsif Var = Null_Var or else Is_Var_Field (Var) then
-            return Cur_Block.Depth;
+         if Var = Null_Var or else Is_Var_Field (Var) then
+            Get_Outer_Link (Var, Link, Depth);
+            return Depth;
          else
             --  Global variable.  No depth.
             return 0;
@@ -953,6 +1017,8 @@ package body Trans.Rtis is
          if Deeper then
             --  Increase depth for nested declarations (usual case).
             Ndepth := Cur_Block.Depth + 1;
+            Scopes (Ndepth) := null;
+            Entity_Scopes (Ndepth) := null;
          else
             --  Same depth for non-semantically nested declarations (but
             --  lexically nested), eg: physical literals, record elements.
@@ -1159,10 +1225,16 @@ package body Trans.Rtis is
       end if;
    end Generate_Name;
 
-   --  Create the constant that describes the path to VAR.
-   function Generate_Path (Var : Var_Type) return O_Cnode
+   type Offs_Array is array (1 .. Rti_Path_Max) of O_Cnode;
+   No_Offs : constant Offs_Array := (others => O_Cnode_Null);
+
+   --  Create the constant that describes the path to VAR, or to a subelement
+   --  of VAR described by the NBR_SUB offsets of SUB (from the innermost to
+   --  the outermost).
+   function Generate_Path (Var : Var_Type;
+                           Sub : Offs_Array := No_Offs;
+                           Nbr_Sub : Natural := 0) return O_Cnode
    is
-      type Offs_Array is array (1 .. Rti_Path_Max) of O_Cnode;
       --  Offsets, from the innermost to the outermost.
       Offs : Offs_Array;
       Nbr : Natural;
@@ -1177,12 +1249,23 @@ package body Trans.Rtis is
       Arr : O_Array_Aggr_List;
       Val : O_Cnode;
    begin
-      Scope := Get_Var_Scope (Var);
-      Offs (1) := Get_Var_Offset (Var, Ghdl_Index_Type);
-      Is_Ptr (1) := False;
-      Nbr := 1;
+      Offs := Sub;
+      Is_Ptr := (others => False);
+      Nbr := Nbr_Sub;
       Base := Null_Loc;
-      loop
+
+      if Is_Var_Field (Var) then
+         pragma Assert (Nbr < Rti_Path_Max);
+         Nbr := Nbr + 1;
+         Offs (Nbr) := Get_Var_Offset (Var, Ghdl_Index_Type);
+         Scope := Get_Var_Scope (Var);
+      else
+         Base := New_Global_Unchecked_Address
+           (New_Global (Get_Var_Label (Var)), Ghdl_Ptr_Type);
+         Scope := null;
+      end if;
+
+      while Scope /= null and then not Is_Rti_Scope (Scope) loop
          case Get_Scope_Link (Scope.all) is
             when Link_None =>
                raise Internal_Error;
@@ -1198,7 +1281,6 @@ package body Trans.Rtis is
                Offs (Nbr) := Get_Scope_Offset (Scope.all, Ghdl_Index_Type);
                Is_Ptr (Nbr) := Get_Scope_Link (Scope.all) = Link_Field_Ptr;
                Scope := Get_Scope_Parent (Scope.all);
-               exit when Is_Rti_Scope (Scope);
          end case;
       end loop;
 
@@ -1794,6 +1876,44 @@ package body Trans.Rtis is
       Finish_Init_Value (Info.Type_Rti, Val);
    end Generate_Array_Type_Definition;
 
+   --  INFO is the info of a subtype which is a subelement of a composite
+   --  subtype, so its layout is within the layout of the owner.
+   --  Extract the variable for the layout of the outermost owner (or Null_Var)
+   --  and the offsets.
+   procedure Extract_Owner_Layout (Info : Type_Info_Acc;
+                                   Var : out Var_Type;
+                                   Offs : out Offs_Array;
+                                   Nbr : out Natural)
+   is
+      Cur : Type_Info_Acc;
+      Owner : Type_Info_Acc;
+
+      procedure Append (Rec : O_Tnode; Field : O_Fnode) is
+      begin
+         pragma Assert (Nbr < Rti_Path_Max);
+         Nbr := Nbr + 1;
+         Offs (Nbr) := New_Offsetof (Rec, Field, Ghdl_Index_Type);
+      end Append;
+   begin
+      Offs := No_Offs;
+      Nbr := 0;
+      Cur := Info;
+      loop
+         Owner := Cur.S.Subtype_Owner;
+         exit when Owner = null;
+         if Cur.S.Owner_Field = null then
+            --  From an array.
+            Append (Owner.B.Bounds_Type, Owner.B.Bounds_El);
+            Append (Owner.B.Layout_Type, Owner.B.Layout_Bounds);
+         else
+            --  From a record.
+            Append (Owner.B.Layout_Type, Cur.S.Owner_Field.Field_Bound);
+         end if;
+         Cur := Owner;
+      end loop;
+      Var := Cur.S.Composite_Layout;
+   end Extract_Owner_Layout;
+
    procedure Generate_Composite_Subtype_Definition (Atype : Iir)
    is
       Info      : constant Type_Info_Acc := Get_Info (Atype);
@@ -1806,8 +1926,11 @@ package body Trans.Rtis is
       Kind      : O_Cnode;
       Depth     : Rti_Depth_Type;
       Loc       : O_Cnode;
+      Offs      : Offs_Array;
+      Nbr_Offs  : Natural;
+      Flag      : Rti_Depth_Type;
    begin
-      Bounds := Info.S.Composite_Layout;
+      Extract_Owner_Layout (Info, Bounds, Offs, Nbr_Offs);
       Depth := Get_Depth_From_Var (Bounds);
       Info.B.Rti_Max_Depth :=
         Rti_Depth_Type'Max (Depth, Base_Info.B.Rti_Max_Depth);
@@ -1820,7 +1943,16 @@ package body Trans.Rtis is
       end if;
 
       Name := Generate_Type_Name (Atype);
-      Loc := Var_Acc_To_Loc_Maybe (Bounds);
+      if Bounds = Null_Var or else Nbr_Offs = 0 then
+         Loc := Var_Acc_To_Loc_Maybe (Bounds);
+         Flag := 0;
+      else
+         --  The layout is a part of the layout of the owner.
+         Loc := Generate_Path (Bounds, Offs, Nbr_Offs);
+         Flag := Rti_Depth_Path_Flag;
+         --  The flag is already set.
+         Bounds := Null_Var;
+      end if;
 
       Start_Init_Value (Info.Type_Rti);
       Start_Record_Aggr (Aggr, Ghdl_Rtin_Subtype_Composite);
@@ -1839,7 +1971,7 @@ package body Trans.Rtis is
       New_Record_Aggr_El
         (Aggr,
          Generate_Common_Type
-           (Kind, Depth, Info.B.Rti_Max_Depth, Type_To_Mode (Atype),
+           (Kind, Depth + Flag, Info.B.Rti_Max_Depth, Type_To_Mode (Atype),
             Bounds));
       New_Record_Aggr_El (Aggr, New_Name_Address (Name));
       New_Record_Aggr_El (Aggr, New_Rti_Address (Base_Info.Type_Rti));
@@ -2168,7 +2300,7 @@ package body Trans.Rtis is
          when Iir_Kind_Subtype_Attribute
            | Iir_Kind_Element_Attribute =>
             --  Not handled.
-            return O_Dnode_Null;
+            Rti := O_Dnode_Null;
          when others =>
             Rti := Generate_Type_Definition (Def, True);
       end case;
@@ -3118,8 +3250,10 @@ package body Trans.Rtis is
 
       --  Set the scope.
       case Get_Kind (Blk) is
-         when Iir_Kind_Architecture_Body
-           | Iir_Kind_Entity_Declaration
+         when Iir_Kind_Architecture_Body =>
+            Set_Rti_Scope (Info.Block_Scope'Access,
+                           Get_Info (Get_Entity (Blk)).Block_Scope'Access);
+         when Iir_Kind_Entity_Declaration
            | Iir_Kind_Block_Statement
            | Iir_Kind_Generate_Statement_Body =>
             Set_Rti_Scope (Info.Block_Scope'Access);
