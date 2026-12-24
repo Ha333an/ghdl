@@ -283,6 +283,9 @@ package body Netlists.Inference is
    end Is_Prev_FF_Value;
 
    --  Remove the Mux2 and handle the 'else' branch.
+   --  OFF and W are the offset and the width of the FF in PREV_VAL.
+   --  OFF_MUX is the offset in PREV_VAL of the output of LAST_MUX (which can
+   --  be larger than the FF).
    procedure Infere_FF_Mux (Ctxt : Context_Acc;
                             Prev_Val : Net;
                             Off : Uns32;
@@ -336,7 +339,7 @@ package body Netlists.Inference is
             --  1. Remove the mux that creates the loop (will be replaced by
             --     the dff).
             Infere_FF_Mux
-              (Ctxt, Prev_Val, Off, W, Els_Inst, Els_Off, Els_Els, Els_Data);
+              (Ctxt, Prev_Val, Off, W, Els_Inst, Off_Mux, Els_Els, Els_Data);
 
             Els := Infere_FF_Create (Ctxt, Prev_Val, Off, Els_Inst, No_Net,
                                      No_Net, No_Net, Els_Data, Els_Els,
@@ -347,7 +350,7 @@ package body Netlists.Inference is
 
       Data := Get_Driver (I1);
       if Get_Width (Data) > W then
-         Data := Build2_Extract (Ctxt, Data, Off, W, Mux_Loc);
+         Data := Build2_Extract (Ctxt, Data, Off - Off_Mux, W, Mux_Loc);
          --  Do not disconnect as this mux is certainly used somewhere else.
       else
          Disconnect (Sel);
@@ -358,6 +361,589 @@ package body Netlists.Inference is
          Disconnect (I1);
       end if;
    end Infere_FF_Mux;
+
+   --  Return the initial value of the FF for PREV_VAL (at OFF, whose width is
+   --  W), or No_Net.
+   function Get_FF_Init (Ctxt : Context_Acc;
+                         Prev_Val : Net;
+                         Off : Uns32;
+                         W : Width;
+                         Loc : Location_Type) return Net
+   is
+      Sig : constant Instance := Get_Net_Parent (Prev_Val);
+      Init : Net;
+   begin
+      case Get_Id (Get_Module (Sig)) is
+         when Id_Isignal
+           | Id_Ioutput =>
+            Init := Get_Input_Net (Sig, 1);
+         when Id_Iinout =>
+            Init := Get_Input_Net (Sig, 2);
+         when Id_Signal
+           | Id_Output
+           | Id_Inout =>
+            return No_Net;
+         when others => raise Internal_Error;
+      end case;
+      return Build2_Extract (Ctxt, Init, Off, W, Loc);
+   end Get_FF_Init;
+
+   --  Decomposition of muxes to infere an FF with asynchronous parts.
+   --
+   --  When the assignment is not a simple mux2 selected by a clock, the value
+   --  to be assigned is a tree of mux2 and extracts whose leaves are:
+   --  * the previous value (hold)
+   --  * a mux2 selected by a clock
+   --  * any other value (asynchronous assignment)
+   --  Every part of the tree can be described by this record, whose meaning
+   --  is:
+   --    if async_en then
+   --      q <= async_val;
+   --    elsif <clk>'event and enable then
+   --      q <= data;
+   --    end if;
+   --  and the description of a mux2 is computed from the ones of its inputs.
+   type FF_Descr is record
+      --  True if this is just a value (ASYNC_EN is always true).
+      Is_Value : Boolean;
+
+      --  No_Net if there is no asynchronous assignment (and then no value).
+      Async_En : Net;
+      Async_Val : Net;
+
+      --  No_Net if there is no clocked assignment.
+      Clk : Net;
+      --  No_Net if always enabled.
+      Enable : Net;
+      Data : Net;
+   end record;
+
+   --  Same but without building any gate, to check the decomposition is
+   --  possible.
+   type FF_Kind is record
+      Valid : Boolean;
+      Is_Value : Boolean;
+      Has_Async : Boolean;
+      Clk : Net;
+   end record;
+
+   --  The FF to be infered.
+   type FF_Target is record
+      Prev_Val : Net;
+      --  Position in PREV_VAL.
+      Off : Uns32;
+      W : Width;
+      Loc : Location_Type;
+   end record;
+
+   --  Skip extracts and concatenations of V.  V_OFF is the offset within V of
+   --  the target, whose width is W.  Stop on a concatenation if the target is
+   --  in several inputs.
+   procedure Skip_Extracts (V : in out Net; V_Off : in out Uns32; W : Width)
+   is
+      Inst : Instance;
+      N : Net;
+      N_Off : Uns32;
+   begin
+      loop
+         Inst := Get_Net_Parent (V);
+         case Get_Id (Inst) is
+            when Id_Extract =>
+               V_Off := V_Off + Get_Param_Uns32 (Inst, 0);
+               V := Get_Input_Net (Inst, 0);
+            when Concat_Module_Id =>
+               --  Find the input containing V_OFF (the last one is the LSBs).
+               N_Off := 0;
+               for I in reverse 1 .. Get_Nbr_Inputs (Inst) loop
+                  N := Get_Input_Net (Inst, I - 1);
+                  exit when V_Off < N_Off + Get_Width (N);
+                  N_Off := N_Off + Get_Width (N);
+               end loop;
+               if V_Off + W > N_Off + Get_Width (N) then
+                  return;
+               end if;
+               V := N;
+               V_Off := V_Off - N_Off;
+            when others =>
+               return;
+         end case;
+      end loop;
+   end Skip_Extracts;
+
+   function Get_FF_Kind (T : FF_Target; Val : Net; Val_Off : Uns32)
+                        return FF_Kind
+   is
+      Invalid : constant FF_Kind := (Valid => False, Clk => No_Net,
+                                     others => False);
+      Off : Uns32;
+      V : Net;
+      Inst : Instance;
+      K0, K1, Res : FF_Kind;
+      Clk, En : Net;
+   begin
+      V := Val;
+      Off := Val_Off;
+      Skip_Extracts (V, Off, T.W);
+
+      if V = T.Prev_Val and then Off = T.Off then
+         return (Valid => True, Clk => No_Net, others => False);
+      end if;
+
+      Inst := Get_Net_Parent (V);
+      if Get_Id (Inst) in Concat_Module_Id then
+         --  Several inputs.  This is a value only if all of them are values.
+         --  Otherwise the target has to be split.
+         declare
+            Pos, N_W, L, H : Uns32;
+            Sub_T : FF_Target;
+         begin
+            Pos := 0;
+            for I in reverse 1 .. Get_Nbr_Inputs (Inst) loop
+               N_W := Get_Width (Get_Input_Net (Inst, I - 1));
+               --  Part of the input in the target.
+               L := Uns32'Max (Pos, Off);
+               H := Uns32'Min (Pos + N_W, Off + T.W);
+               if L < H then
+                  Sub_T := (Prev_Val => T.Prev_Val,
+                            Off => T.Off + (L - Off),
+                            W => H - L,
+                            Loc => T.Loc);
+                  if not Get_FF_Kind
+                    (Sub_T, Get_Input_Net (Inst, I - 1), L - Pos).Is_Value
+                  then
+                     return Invalid;
+                  end if;
+               end if;
+               Pos := Pos + N_W;
+            end loop;
+         end;
+      end if;
+      if Get_Id (Inst) /= Id_Mux2 then
+         return (Valid => True, Clk => No_Net, others => True);
+      end if;
+
+      K0 := Get_FF_Kind (T, Get_Input_Net (Inst, 1), Off);
+      if not K0.Valid then
+         return Invalid;
+      end if;
+
+      Extract_Clock (Get_Input_Net (Inst, 0), Clk, En);
+      if Clk /= No_Net then
+         if K0.Has_Async
+           or else (K0.Clk /= No_Net and then not Same_Clock (K0.Clk, Clk))
+         then
+            --  Asynchronous else part, or multiple clocks.
+            return Invalid;
+         end if;
+         return (Valid => True, Clk => Clk, others => False);
+      end if;
+
+      K1 := Get_FF_Kind (T, Get_Input_Net (Inst, 2), Off);
+      if not K1.Valid then
+         return Invalid;
+      end if;
+
+      Res := (Valid => True,
+              Is_Value => K0.Is_Value and K1.Is_Value,
+              Has_Async => K0.Has_Async or K1.Has_Async,
+              Clk => K0.Clk);
+      if K0.Clk = No_Net then
+         Res.Clk := K1.Clk;
+      elsif K1.Clk /= No_Net and then not Same_Clock (K0.Clk, K1.Clk) then
+         return Invalid;
+      end if;
+      return Res;
+   end Get_FF_Kind;
+
+   function Build_FF_Descr (Ctxt : Context_Acc;
+                            T : FF_Target;
+                            Val : Net;
+                            Val_Off : Uns32) return FF_Descr
+   is
+      Sel, Not_Sel : Net;
+      Mux_Loc : Location_Type;
+
+      function Build_Loc (N : Net) return Net is
+      begin
+         Set_Location (N, Mux_Loc);
+         return N;
+      end Build_Loc;
+
+      function Get_Not_Sel return Net is
+      begin
+         if Not_Sel = No_Net then
+            Not_Sel := Build_Loc (Build_Monadic (Ctxt, Id_Not, Sel));
+         end if;
+         return Not_Sel;
+      end Get_Not_Sel;
+
+      function Build_And (L, R : Net) return Net is
+      begin
+         return Build_Loc (Build_Dyadic (Ctxt, Id_And, L, R));
+      end Build_And;
+
+      function Build_Or (L, R : Net) return Net is
+      begin
+         return Build_Loc (Build_Dyadic (Ctxt, Id_Or, L, R));
+      end Build_Or;
+
+      --  SEL ? V1 : V0
+      function Build_Mux (V0, V1 : Net) return Net is
+      begin
+         if V0 = V1 then
+            return V0;
+         end if;
+         return Build_Loc (Build_Mux2 (Ctxt, Sel, V0, V1));
+      end Build_Mux;
+
+      Off : Uns32;
+      V : Net;
+      Inst : Instance;
+      D0, D1, Res : FF_Descr;
+      Clk, En : Net;
+   begin
+      Res := (Is_Value => False, others => No_Net);
+
+      V := Val;
+      Off := Val_Off;
+      Skip_Extracts (V, Off, T.W);
+
+      if V = T.Prev_Val and then Off = T.Off then
+         return Res;
+      end if;
+
+      Inst := Get_Net_Parent (V);
+
+      if Get_FF_Kind (T, V, Off).Is_Value then
+         --  Keep the value as is.
+         Res.Is_Value := True;
+         Res.Async_Val := Build2_Extract (Ctxt, V, Off, T.W, T.Loc);
+         return Res;
+      end if;
+
+      pragma Assert (Get_Id (Inst) = Id_Mux2);
+      Mux_Loc := Get_Location (Inst);
+      Not_Sel := No_Net;
+
+      D0 := Build_FF_Descr (Ctxt, T, Get_Input_Net (Inst, 1), Off);
+
+      Extract_Clock (Get_Input_Net (Inst, 0), Clk, En);
+      if Clk /= No_Net then
+         Res.Clk := Clk;
+         Res.Data := Build2_Extract
+           (Ctxt, Get_Input_Net (Inst, 2), Off, T.W, T.Loc);
+         Res.Enable := En;
+         if D0.Clk /= No_Net and then En /= No_Net then
+            --  There is another assignment on the same edge if not enabled.
+            Sel := En;
+            Res.Data := Build_Mux (D0.Data, Res.Data);
+            if D0.Enable = No_Net then
+               Res.Enable := No_Net;
+            else
+               Res.Enable := Build_Or (En, D0.Enable);
+            end if;
+         end if;
+         return Res;
+      end if;
+
+      Sel := Get_Input_Net (Inst, 0);
+      D1 := Build_FF_Descr (Ctxt, T, Get_Input_Net (Inst, 2), Off);
+
+      --  Asynchronous part.
+      if D0.Is_Value then
+         if D1.Async_En = No_Net then
+            Res.Async_En := Get_Not_Sel;
+         else
+            Res.Async_En := Build_Or (Get_Not_Sel, D1.Async_En);
+         end if;
+      elsif D1.Is_Value then
+         if D0.Async_En = No_Net then
+            Res.Async_En := Sel;
+         else
+            Res.Async_En := Build_Or (Sel, D0.Async_En);
+         end if;
+      elsif D0.Async_En = No_Net then
+         if D1.Async_En /= No_Net then
+            Res.Async_En := Build_And (Sel, D1.Async_En);
+         end if;
+      elsif D1.Async_En = No_Net then
+         Res.Async_En := Build_And (Get_Not_Sel, D0.Async_En);
+      else
+         Res.Async_En := Build_Mux (D0.Async_En, D1.Async_En);
+      end if;
+
+      if D0.Async_Val = No_Net then
+         Res.Async_Val := D1.Async_Val;
+      elsif D1.Async_Val = No_Net then
+         Res.Async_Val := D0.Async_Val;
+      else
+         Res.Async_Val := Build_Mux (D0.Async_Val, D1.Async_Val);
+      end if;
+
+      --  Clocked part.
+      if D0.Clk /= No_Net and then D1.Clk /= No_Net then
+         Res.Clk := D0.Clk;
+         Res.Data := Build_Mux (D0.Data, D1.Data);
+         if D0.Enable /= No_Net and then D1.Enable /= No_Net then
+            Res.Enable := Build_Mux (D0.Enable, D1.Enable);
+         elsif D0.Enable /= No_Net then
+            Res.Enable := Build_Or (Sel, D0.Enable);
+         elsif D1.Enable /= No_Net then
+            Res.Enable := Build_Or (Get_Not_Sel, D1.Enable);
+         end if;
+      elsif D0.Clk /= No_Net then
+         Res.Clk := D0.Clk;
+         Res.Data := D0.Data;
+         Res.Enable := D0.Enable;
+         if not D1.Is_Value then
+            --  Not enabled when SEL is true.
+            if Res.Enable = No_Net then
+               Res.Enable := Get_Not_Sel;
+            else
+               Res.Enable := Build_And (Res.Enable, Get_Not_Sel);
+            end if;
+         end if;
+      elsif D1.Clk /= No_Net then
+         Res.Clk := D1.Clk;
+         Res.Data := D1.Data;
+         Res.Enable := D1.Enable;
+         if not D0.Is_Value then
+            if Res.Enable = No_Net then
+               Res.Enable := Sel;
+            else
+               Res.Enable := Build_And (Res.Enable, Sel);
+            end if;
+         end if;
+      end if;
+
+      return Res;
+   end Build_FF_Descr;
+
+   --  Check that the intermediate values between VAL and the clocked muxes
+   --  aren't read.
+   procedure Check_FF_Intermediate
+     (T : FF_Target; Val : Net; Val_Off : Uns32; Is_Top : Boolean)
+   is
+      Off : Uns32;
+      V : Net;
+      Inst : Instance;
+      Snk : Input;
+      Nbr : Natural;
+      Reader : Instance;
+   begin
+      V := Val;
+      Off := Val_Off;
+      Skip_Extracts (V, Off, T.W);
+
+      Inst := Get_Net_Parent (V);
+      if V = T.Prev_Val
+        or else Get_Id (Inst) /= Id_Mux2
+        or else Get_FF_Kind (T, V, Off).Is_Value
+      then
+         return;
+      end if;
+
+      if not Is_Top then
+         --  Readers of the target bits: only one is expected.
+         Nbr := 0;
+         Snk := Get_First_Sink (V);
+         while Snk /= No_Input loop
+            Reader := Get_Input_Parent (Snk);
+            if Get_Id (Reader) /= Id_Extract
+              or else (Extract_Overlap (Reader, Off, T.W)
+                         and then Is_Connected (Get_Output (Reader, 0)))
+            then
+               Nbr := Nbr + 1;
+               if Nbr = 2 then
+                  Error_Msg_Netlist
+                    (Get_Location (Reader),
+                     "intermediate value of the FF is read");
+               end if;
+            end if;
+            Snk := Get_Next_Sink (Snk);
+         end loop;
+      end if;
+
+      Check_FF_Intermediate (T, Get_Input_Net (Inst, 1), Off, False);
+      if not Has_Clock (Get_Input_Net (Inst, 0)) then
+         Check_FF_Intermediate (T, Get_Input_Net (Inst, 2), Off, False);
+      end if;
+   end Check_FF_Intermediate;
+
+   --  N was replaced.  If it isn't used anymore, disconnect the muxes and the
+   --  extracts that compute it, so that they aren't considered as readers.
+   --  They will be removed during clean-up.
+   procedure Disconnect_Unused_Muxes (N : Net)
+   is
+      Inst : constant Instance := Get_Net_Parent (N);
+      Inp : Input;
+      Drv : Net;
+   begin
+      if Is_Connected (N)
+        or else Get_Id (Inst) not in Id_Mux2 | Id_Extract | Concat_Module_Id
+      then
+         return;
+      end if;
+      for I in 1 .. Get_Nbr_Inputs (Inst) loop
+         Inp := Get_Input (Inst, I - 1);
+         Drv := Get_Driver (Inp);
+         if Drv /= No_Net then
+            Disconnect (Inp);
+            Disconnect_Unused_Muxes (Drv);
+         end if;
+      end loop;
+   end Disconnect_Unused_Muxes;
+
+   --  If the target must be split because of a concatenation, return the
+   --  position of a boundary within the target.  Otherwise return 0.
+   function Find_Split (T : FF_Target; Val : Net; Val_Off : Uns32) return Uns32
+   is
+      Off : Uns32;
+      V : Net;
+      Inst : Instance;
+      Res : Uns32;
+   begin
+      V := Val;
+      Off := Val_Off;
+      Skip_Extracts (V, Off, T.W);
+
+      if V = T.Prev_Val and then Off = T.Off then
+         return 0;
+      end if;
+
+      Inst := Get_Net_Parent (V);
+      case Get_Id (Inst) is
+         when Concat_Module_Id =>
+            if Get_FF_Kind (T, V, Off).Valid then
+               return 0;
+            end if;
+            --  Return the first boundary.
+            Res := 0;
+            for I in reverse 1 .. Get_Nbr_Inputs (Inst) loop
+               Res := Res + Get_Width (Get_Input_Net (Inst, I - 1));
+               exit when Res > Off;
+            end loop;
+            pragma Assert (Res < Off + T.W);
+            return Res - Off;
+         when Id_Mux2 =>
+            Res := Find_Split (T, Get_Input_Net (Inst, 1), Off);
+            if Res = 0 and then not Has_Clock (Get_Input_Net (Inst, 0)) then
+               Res := Find_Split (T, Get_Input_Net (Inst, 2), Off);
+            end if;
+            return Res;
+         when others =>
+            return 0;
+      end case;
+   end Find_Split;
+
+   --  Return True if there is a mux2 selected by a clock in VAL.
+   function Is_Clocked_Tree (Val : Net) return Boolean
+   is
+      package Inst_Interning renames
+        Netlists.Internings.Dyn_Instance_Interning;
+      use Inst_Interning;
+      T : Inst_Interning.Instance;
+
+      procedure Add (N : Net)
+      is
+         Inst : constant Netlists.Instance := Get_Net_Parent (N);
+         Res : Netlists.Instance;
+      begin
+         case Get_Id (Inst) is
+            when Id_Mux2
+              | Id_Extract
+              | Concat_Module_Id =>
+               Get (T, Inst, Res);
+               pragma Unreferenced (Res);
+            when others =>
+               null;
+         end case;
+      end Add;
+
+      Inst : Netlists.Instance;
+      Res : Boolean;
+   begin
+      Inst_Interning.Init (T);
+      Add (Val);
+
+      Res := False;
+      for I in First_Index .. Index_Type'Last loop
+         exit when I > Inst_Interning.Last_Index (T);
+         Inst := Get_By_Index (T, I);
+         case Get_Id (Inst) is
+            when Id_Mux2 =>
+               if Has_Clock (Get_Input_Net (Inst, 0)) then
+                  Res := True;
+                  exit;
+               end if;
+               Add (Get_Input_Net (Inst, 1));
+               Add (Get_Input_Net (Inst, 2));
+            when others =>
+               for J in 1 .. Get_Nbr_Inputs (Inst) loop
+                  Add (Get_Input_Net (Inst, J - 1));
+               end loop;
+         end case;
+      end loop;
+
+      Inst_Interning.Free (T);
+      return Res;
+   end Is_Clocked_Tree;
+
+   --  Try to infere an FF for VAL by decomposing it.
+   --  Return No_Net if not possible.
+   function Infere_FF_Tree (Ctxt : Context_Acc;
+                            Val : Net;
+                            Prev_Val : Net;
+                            Off : Uns32;
+                            Loc : Location_Type) return Net
+   is
+      T : constant FF_Target := (Prev_Val => Prev_Val,
+                                 Off => Off,
+                                 W => Get_Width (Val),
+                                 Loc => Loc);
+      Kind : FF_Kind;
+      Descr : FF_Descr;
+      Init : Net;
+      Res : Net;
+      Mux_Loc : Location_Type;
+      Inst : Instance;
+      V : Net;
+      V_Off : Uns32;
+   begin
+      Kind := Get_FF_Kind (T, Val, 0);
+      if not Kind.Valid or else Kind.Clk = No_Net then
+         return No_Net;
+      end if;
+
+      Check_FF_Intermediate (T, Val, 0, True);
+
+      --  Use the location of the clocked mux.
+      V := Val;
+      V_Off := 0;
+      loop
+         Skip_Extracts (V, V_Off, T.W);
+         Inst := Get_Net_Parent (V);
+         pragma Assert (Get_Id (Inst) = Id_Mux2);
+         Mux_Loc := Get_Location (Inst);
+         exit when Has_Clock (Get_Input_Net (Inst, 0));
+         V := Get_Input_Net (Inst, 1);
+         if Get_FF_Kind (T, V, V_Off).Clk = No_Net then
+            V := Get_Input_Net (Inst, 2);
+         end if;
+      end loop;
+
+      Descr := Build_FF_Descr (Ctxt, T, Val, 0);
+      Init := Get_FF_Init (Ctxt, Prev_Val, Off, T.W, Loc);
+
+      Res := Infere_FF_Create
+        (Ctxt, Prev_Val, Off, Get_Net_Parent (Val), Init,
+         Descr.Async_En, Descr.Async_Val, Descr.Data, No_Net,
+         Descr.Clk, Descr.Enable, Mux_Loc);
+
+      Disconnect_Unused_Muxes (Val);
+
+      return Res;
+   end Infere_FF_Tree;
 
    --  A Mux2 with a logical loop and a clock has been found.
    --  Determine the kind of FF and extract the asynchronous reset.
@@ -392,7 +978,6 @@ package body Netlists.Inference is
       W : constant Width := Get_Width (Val);
       Data : Net;
       Res : Net;
-      Sig : Instance;
       Init : Net;
       Rst : Net;
       Rst_Val : Net;
@@ -409,22 +994,7 @@ package body Netlists.Inference is
       Infere_FF_Mux (Ctxt, Prev_Val, Off, W, Clock_Mux, Off_Mux, Els, Data);
 
       --  If the signal declaration has an initial value, get it.
-      Sig := Get_Net_Parent (Prev_Val);
-      case Get_Id (Get_Module (Sig)) is
-         when Id_Isignal
-           | Id_Ioutput =>
-            Init := Get_Input_Net (Sig, 1);
-         when Id_Iinout =>
-            Init := Get_Input_Net (Sig, 2);
-         when Id_Signal
-           | Id_Output
-           | Id_Inout =>
-            Init := No_Net;
-         when others => raise Internal_Error;
-      end case;
-      if Init /= No_Net then
-         Init := Build2_Extract (Ctxt, Init, Off, W, Loc);
-      end if;
+      Init := Get_FF_Init (Ctxt, Prev_Val, Off, W, Loc);
 
       --  As an enable signal, start with the enable extracted from the clock
       --  to handle conditions like: `rising_edge(clk) and en`
@@ -446,7 +1016,8 @@ package body Netlists.Inference is
          Loop_Off, Prev_Off : Uns32;
       begin
          --  Start from the end (mux2 with clock).
-         Loop_Off := Off;
+         --  LOOP_OFF is the offset of the FF in the output of the mux.
+         Loop_Off := Off - Off_Mux;
          Prev_Mux := Clock_Mux;
 
          --  LAST_MUX is the last handled mux and LAST_OUT its output.
@@ -892,7 +1463,10 @@ package body Netlists.Inference is
             return False;
          end if;
          Last := Get_Input_Parent (Pinp);
-         pragma Assert (Get_Id (Last) = Id_Mux2);
+         if Get_Id (Last) /= Id_Mux2 then
+            --  Can be an extract.
+            return False;
+         end if;
       end loop;
 
       return True;
@@ -997,13 +1571,12 @@ package body Netlists.Inference is
             E_Src : constant Net := Get_Input_Net (Inst, 0);
             E_Off : constant Uns32 := Get_Param_Uns32 (Inst, 0);
             E_W : constant Width := Get_Width (E_Src);
-            V_W : constant Width := Get_Width (Nval);
          begin
-            --  Must contain enough bits for Val.
-            --  (but not wider than Prev_Val)
+            --  E_OFF is an offset in E_SRC, while OFF is an offset in
+            --  PREV_VAL.  So E_SRC is at offset OFF - E_OFF of PREV_VAL, and
+            --  must be within it.
             if E_Off <= Off
-              and then E_Off + E_W >= Off + V_W
-              and then E_W <= Get_Width (Prev_Val)
+              and then Off - E_Off + E_W <= Get_Width (Prev_Val)
             then
                Nval := E_Src;
                Inst := Get_Net_Parent (Nval);
@@ -1035,27 +1608,27 @@ package body Netlists.Inference is
             else
                --  Get the minimum of both paths.
                Find_Longest_Loop
-                 (Get_Driver (Get_Mux2_I0 (Inst)), Prev_Val, Off,
+                 (Get_Driver (Get_Mux2_I0 (Inst)), Prev_Val, Res_Off,
                   Res0, Res_Off0, Dist0);
                Find_Longest_Loop
-                 (Get_Driver (Get_Mux2_I1 (Inst)), Prev_Val, Off,
+                 (Get_Driver (Get_Mux2_I1 (Inst)), Prev_Val, Res_Off,
                   Res1, Res_Off1, Dist1);
                --  Input1 has an higher priority than input0 in case
                --  the selector is a clock.
                --  FIXME: improve algorithm.
                if Dist1 > Dist0 then
                   Dist := Dist1 + 1;
-                  Res_Off := Res_Off1;
                   if Dist1 > 0 then
                      Res := Res1;
+                     Res_Off := Res_Off1;
                   else
                      Res := Inst;
                   end if;
                elsif Dist0 >= 0 then
                   Dist := Dist0 + 1;
-                  Res_Off := Res_Off0;
                   if Dist0 > 0 then
                      Res := Res0;
+                     Res_Off := Res_Off0;
                   else
                      Res := Inst;
                   end if;
@@ -1141,6 +1714,38 @@ package body Netlists.Inference is
          return Val;
       end if;
 
+      --  Except for the simple case, decompose the muxes.
+      if (Get_Id (First_Mux) /= Id_Mux2
+            or else not Has_Clock (Get_Input_Net (First_Mux, 0))
+            or else not Is_Prev_FF_Value
+            (Get_Input_Net (First_Mux, 1), Prev_Val, Off))
+        and then Is_Clocked_Tree (Val)
+      then
+         declare
+            W : constant Width := Get_Width (Val);
+            Pos : constant Uns32 :=
+              Find_Split ((Prev_Val, Off, W, Loc), Val, 0);
+            Lo, Hi : Net;
+         begin
+            if Pos /= 0 then
+               --  Infere each part.
+               Lo := Build2_Extract (Ctxt, Val, 0, Pos, Loc);
+               Hi := Build2_Extract (Ctxt, Val, Pos, W - Pos, Loc);
+               Lo := Infere (Ctxt, Lo, Off, Prev_Val, Loc);
+               Hi := Infere (Ctxt, Hi, Off + Pos, Prev_Val, Loc);
+               Res := Build_Concat2 (Ctxt, Hi, Lo);
+               Set_Location (Res, Loc);
+               Redirect_Inputs (Val, Res);
+               return Res;
+            end if;
+         end;
+
+         Res := Infere_FF_Tree (Ctxt, Val, Prev_Val, Off, Loc);
+         if Res /= No_Net then
+            return Res;
+         end if;
+      end if;
+
       --  Find memorizing elememt.
       Find_Longest_Loop (Val, Prev_Val, Off, Last_Mux, Last_Off, Len);
       if Len <= 0 then
@@ -1155,9 +1760,9 @@ package body Netlists.Inference is
       --  The extract are pushed around this new construct.
       First_Mux := Get_Net_Parent (Val);
       if Get_Id (First_Mux) = Id_Extract then
-         pragma Assert (Get_Param_Uns32 (First_Mux, 0) = Off);
          Val2 := Get_Input_Net (First_Mux, 0);
-         Push_Extract (Ctxt, Val2, Off, Last_Mux, Get_Width (Val));
+         Push_Extract (Ctxt, Val2, Get_Param_Uns32 (First_Mux, 0), Last_Mux,
+                       Get_Width (Val));
          Last_Off := Off;
       else
          Val2 := Val;
