@@ -10,7 +10,8 @@ if ghdl_is_preelaboration; then
 
     if fstminer -h > /dev/null; then
 	echo "Check with fstminer..."
-	fstminer -d tb.fst -m 01 | grep xi > miner.out
+	# The order of the signals within a time step doesn't matter.
+	fstminer -d tb.fst -m 01 | grep xi | LC_ALL=C sort > miner.out
 	diff_nocr miner.ref miner.out
     fi
     clean
