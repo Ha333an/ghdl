@@ -103,6 +103,9 @@ package Ghdlmain is
    type String_Cst_Acc is access constant String;
    Version_String : String_Cst_Acc := null;
 
+   --  Name of the code generator, displayed by the 'version backend' command.
+   Backend_Name : String_Cst_Acc := null;
+
    --  On windows, convert PATH to a unix path, so that a unix shell will
    --  convert it correctly to a windows path.
    --  Return PATH on non-windows platforms.

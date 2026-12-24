@@ -85,6 +85,12 @@ Version [``--version``]
 
 Display the GHDL version.
 
+.. option:: version <ref|hash|backend>
+
+Display only one item: the git reference, the git hash, or the name of the code generator
+(``mcode``, ``llvm``, ``llvm-jit``, ``gcc`` or ``interpretation``).  This is meant for scripts.  For example, only the
+``llvm`` and ``gcc`` backends generate object files and executables.
+
 File commands
 =============
 

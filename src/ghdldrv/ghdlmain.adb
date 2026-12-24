@@ -339,6 +339,12 @@ package body Ghdlmain is
             Put_Line (Version.Ghdl_Ref);
          elsif Args (1).all = "hash" or else Args (1).all = "--hash" then
             Put_Line (Version.Ghdl_Hash);
+         elsif Args (1).all = "backend" or else Args (1).all = "--backend" then
+            if Backend_Name /= null then
+               Put_Line (Backend_Name.all);
+            else
+               Put_Line ("none");
+            end if;
          else
             Error ("warning: 'version' subcommand '"
                      & Args(1).all & "' not supported");

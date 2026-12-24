@@ -534,6 +534,15 @@ package body Ghdlrun is
 
    procedure Register_Commands is
    begin
+      if Run_Mode = Run_Interp then
+         Ghdlmain.Backend_Name := new String'("interpretation");
+      elsif Ortho_Jit.Get_Jit_Name = "LLVM" then
+         --  Not the same as llvm: there are no object files.
+         Ghdlmain.Backend_Name := new String'("llvm-jit");
+      else
+         Ghdlmain.Backend_Name := new String'(Ortho_Jit.Get_Jit_Name);
+      end if;
+
       case Run_Mode is
          when Run_Interp =>
             Ghdlmain.Version_String :=

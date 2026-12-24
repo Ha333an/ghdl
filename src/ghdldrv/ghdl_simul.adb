@@ -28,6 +28,7 @@ begin
    --  Manual elaboration so that the order is known (because it is the order
    --  used to display help).
    Ghdlmain.Version_String := new String'("interpretation");
+   Ghdlmain.Backend_Name := new String'("interpretation");
    Ghdlsimul.Register_Commands;
    Ghdlsynth.Register_Commands;
    Ghdlverilog.Register_Commands;

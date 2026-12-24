@@ -30,6 +30,7 @@ begin
    --  used to display help).
    Ghdlmain.Version_String :=
      new String'("GCC " & Default_Paths.Backend_Version & " code generator");
+   Ghdlmain.Backend_Name := new String'("gcc");
    Ghdldrv.Backend := Ghdldrv.Backend_Gcc;
    Ghdldrv.Register_Commands;
    Ghdlsynth_Maybe.Register_Commands;
