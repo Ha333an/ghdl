@@ -973,7 +973,16 @@ package body Ghdldrv is
    end Perform_Action;
 
    --  Command Analyze.
-   type Command_Analyze is new Command_Comp with null record;
+   type Command_Analyze is new Command_Comp with record
+      --  If true, analyze the remaining files after an error, and save the
+      --  units without errors.
+      Flag_Keep_Going : Boolean := False;
+   end record;
+   procedure Decode_Option (Cmd : in out Command_Analyze;
+                            Option : String;
+                            Arg : String;
+                            Res : out Option_State);
+   procedure Disp_Long_Help (Cmd : Command_Analyze);
    function Decode_Command (Cmd : Command_Analyze; Name : String)
                            return Boolean;
    function Get_Short_Help (Cmd : Command_Analyze) return String;
@@ -1000,6 +1009,27 @@ package body Ghdldrv is
         & ASCII.LF & "  aliases: -a, analyse";
    end Get_Short_Help;
 
+   procedure Decode_Option (Cmd : in out Command_Analyze;
+                            Option : String;
+                            Arg : String;
+                            Res : out Option_State) is
+   begin
+      if Option = "--keep-going" then
+         Cmd.Flag_Keep_Going := True;
+         Res := Option_Ok;
+      else
+         Decode_Option (Command_Comp (Cmd), Option, Arg, Res);
+      end if;
+   end Decode_Option;
+
+   procedure Disp_Long_Help (Cmd : Command_Analyze)
+   is
+      use Simple_IO;
+   begin
+      Disp_Long_Help (Command_Comp (Cmd));
+      Put_Line (" --keep-going   Analyze all the files, even after an error");
+   end Disp_Long_Help;
+
    procedure Perform_Action (Cmd : in out Command_Analyze;
                              Args : String_Acc_Array;
                              Success : out Boolean)
@@ -1016,11 +1046,18 @@ package body Ghdldrv is
 
       Setup_Compiler (Cmd, False);
 
-      for I in Args'Range loop
-         Do_Compile (Cmd, Nil_Opt, Args (I).all, True);
-      end loop;
-
       Success := True;
+      for I in Args'Range loop
+         begin
+            Do_Compile (Cmd, Nil_Opt, Args (I).all, True);
+         exception
+            when Compile_Error =>
+               if not Cmd.Flag_Keep_Going then
+                  raise;
+               end if;
+               Success := False;
+         end;
+      end loop;
    end Perform_Action;
 
    --  Elaboration.
