@@ -1,3 +1,6 @@
+> This branch contains additional PSL features and fixes, see [FORMAL.md](FORMAL.md).
+> It is not an official version of GHDL.
+
 <p align="center">
   <img src="./doc/_static/logo.png"/>
 </p>

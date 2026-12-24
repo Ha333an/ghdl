@@ -1,0 +1,23 @@
+[tasks]
+prove
+cover
+bug
+
+[options]
+prove: mode prove
+cover: mode cover
+bug: mode bmc
+bug: expect fail
+depth 10
+
+[engines]
+smtbmc
+
+[script]
+prove: ghdl --std=08 arbiter.vhdl -e arbiter
+cover: ghdl --std=08 arbiter.vhdl -e arbiter
+bug: ghdl --std=08 -gbroken=true arbiter.vhdl -e arbiter
+prep -top arbiter
+
+[files]
+arbiter.vhdl
