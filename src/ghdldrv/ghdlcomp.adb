@@ -482,7 +482,16 @@ package body Ghdlcomp is
    end Perform_Action;
 
    --  Command -a
-   type Command_Analyze is new Command_Comp with null record;
+   type Command_Analyze is new Command_Comp with record
+      --  If true, analyze the remaining files after an error, and save the
+      --  units without errors.
+      Flag_Keep_Going : Boolean := False;
+   end record;
+   procedure Decode_Option (Cmd : in out Command_Analyze;
+                            Option : String;
+                            Arg : String;
+                            Res : out Option_State);
+   procedure Disp_Long_Help (Cmd : Command_Analyze);
    function Decode_Command (Cmd : Command_Analyze; Name : String)
                            return Boolean;
    function Get_Short_Help (Cmd : Command_Analyze) return String;
@@ -510,8 +519,33 @@ package body Ghdlcomp is
         & ASCII.LF & "  aliases: -a, analyse";
    end Get_Short_Help;
 
-   function Analyze_File (Id : Name_Id) return Boolean
+   procedure Decode_Option (Cmd : in out Command_Analyze;
+                            Option : String;
+                            Arg : String;
+                            Res : out Option_State) is
+   begin
+      if Option = "--keep-going" then
+         Cmd.Flag_Keep_Going := True;
+         Res := Option_Ok;
+      else
+         Decode_Option (Command_Comp (Cmd), Option, Arg, Res);
+      end if;
+   end Decode_Option;
+
+   procedure Disp_Long_Help (Cmd : Command_Analyze)
    is
+      use Simple_IO;
+   begin
+      Disp_Long_Help (Command_Comp (Cmd));
+      Put_Line (" --keep-going   Analyze all the files, even after an error");
+   end Disp_Long_Help;
+
+   --  Analyze file ID, and add its units to the library.
+   --  Return False in case of error.
+   --  If KEEP_GOING is true, units without error are always added.
+   function Analyze_File (Id : Name_Id; Keep_Going : Boolean) return Boolean
+   is
+      Has_Error : Boolean := False;
       Design_File : Iir_Design_File;
       New_Design_File : Iir_Design_File;
       Unit : Iir;
@@ -541,7 +575,11 @@ package body Ghdlcomp is
 
             Next_Unit := Get_Chain (Unit);
 
-            if Errorout.Nbr_Errors = 0
+            if Keep_Going and then Errorout.Nbr_Errors > 0 then
+               --  Discard this unit but consider the next ones.
+               Has_Error := True;
+               Errorout.Nbr_Errors := 0;
+            elsif Errorout.Nbr_Errors = 0
               or else (Flags.Flag_Force_Analysis
                          and then Get_Library_Unit (Unit) /= Null_Iir)
             then
@@ -562,7 +600,7 @@ package body Ghdlcomp is
          if New_Design_File = Design_File then
             pragma Assert (Flags.Flag_Force_Analysis);
             null;
-         else
+         elsif not Has_Error then
             Free_Iir (Design_File);
          end if;
 
@@ -583,15 +621,21 @@ package body Ghdlcomp is
          end if;
       end if;
 
-      return True;
+      return not Has_Error;
+   end Analyze_File;
+
+   function Analyze_File (Id : Name_Id) return Boolean is
+   begin
+      return Analyze_File (Id, Keep_Going => False);
    end Analyze_File;
 
    procedure Perform_Action (Cmd : in out Command_Analyze;
                              Args : String_Acc_Array;
                              Success : out Boolean)
    is
-      pragma Unreferenced (Cmd);
       Id : Name_Id;
+      Has_Error : Boolean;
+      Ok : Boolean;
    begin
       Success := False;
 
@@ -603,6 +647,30 @@ package body Ghdlcomp is
       Expect_Filenames (Args);
 
       Hooks.Compile_Init.all (True);
+
+      if Cmd.Flag_Keep_Going then
+         Has_Error := False;
+         for I in Args'Range loop
+            Id := Name_Table.Get_Identifier (Args (I).all);
+            begin
+               Ok := Analyze_File (Id, True);
+            exception
+               when Compilation_Error =>
+                  Ok := False;
+            end;
+            if not Ok or else Errorout.Nbr_Errors > 0 then
+               Has_Error := True;
+               --  Do not consider units of the next files as incorrect.
+               Errorout.Nbr_Errors := 0;
+            end if;
+         end loop;
+
+         --  Units with errors aren't in the library.
+         Libraries.Save_Work_Library;
+
+         Success := Has_Error = Flag_Expect_Failure;
+         return;
+      end if;
 
       --  Parse all files.
       for I in Args'Range loop

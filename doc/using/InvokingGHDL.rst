@@ -51,7 +51,8 @@ Analyzes/compiles one or more files, and creates an object file for each source 
 Any argument starting with a dash is an option, the others are filenames.
 No options are allowed after a filename argument.
 GHDL analyzes each filename in the given order, and stops the analysis in case of error (remaining files are not
-analyzed).
+analyzed).  With option ``--keep-going``, the remaining files are analyzed, all the errors are reported, and the units
+without errors are saved in the library.  The exit status is still an error.
 
 See :ref:`GHDL:options`, for details on the GHDL options.
 For example, to produce debugging information such as line numbers, use: ``ghdl -a -g my_design.vhdl``.
