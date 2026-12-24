@@ -7,8 +7,24 @@ elab repro
 
 if ghdl_has_feature repro ghw; then
   # The times in the file must not depend on the time resolution.
-  for res in fs ps; do
-    simulate --time-resolution=$res repro --wave=repro-$res.ghw
+  # Without static elaboration, the option is not supported and the resolution
+  # is always fs.
+  if ghdl_is_preelaboration; then
+    all_res="fs ps"
+  else
+    all_res="default"
+    if "$GHDL" -r --time-resolution=ps repro; then
+      echo "failure expected"
+      exit 1
+    fi
+  fi
+  for res in $all_res; do
+    if [ $res = default ]; then
+      opt=
+    else
+      opt=--time-resolution=$res
+    fi
+    simulate $opt repro --wave=repro-$res.ghw
     $GHWDUMP -s repro-$res.ghw | grep "^Time is" > repro-$res.txt
     grep "^Time is 3000000 fs" repro-$res.txt
     grep "^Time is 8000000 fs" repro-$res.txt
