@@ -14,6 +14,7 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <gnu.org/licenses>.
 
+with Types; use Types;
 with Errorout; use Errorout;
 
 with Vhdl.Utils; use Vhdl.Utils;
@@ -333,4 +334,67 @@ package body Vhdl.Sensitivity_Checks is
       --  Report unreferenced elements (might be redundant!)
       Report_Redundant_Sensitivity (Ctxt);
    end Check_Sensitivity_List;
+
+   procedure Check_Concurrent_Procedure_Call (Call : Iir)
+   is
+      --  Return True if signal OBJ (or a part of it) is in LIST.
+      function Has_Signal (List : Iir_List; Obj : Iir) return Boolean
+      is
+         It : List_Iterator;
+      begin
+         It := List_Iterate (List);
+         while Is_Valid (It) loop
+            if Get_Object_Prefix (Get_Element (It)) = Obj then
+               return True;
+            end if;
+            Next (It);
+         end loop;
+         return False;
+      end Has_Signal;
+
+      Imp : constant Iir := Get_Implementation (Call);
+      Bod : Iir;
+      Sens : Iir_List;
+      Reads : Iir_List;
+      It : List_Iterator;
+      Obj : Iir;
+   begin
+      if Imp = Null_Iir
+        or else Get_Kind (Imp) /= Iir_Kind_Procedure_Declaration
+        or else Get_All_Sensitized_State (Imp) /= Read_Signal
+        or else Get_Wait_State (Imp) = True
+      then
+         --  Error, or no signals read, or resumed by a wait statement.
+         return;
+      end if;
+      Bod := Get_Subprogram_Body (Imp);
+      if Bod = Null_Iir then
+         return;
+      end if;
+
+      Sens := Create_Iir_List;
+      Canon.Canon_Extract_Sensitivity_Procedure_Call (Call, Sens);
+      Reads := Create_Iir_List;
+      Canon.Canon_Extract_Sensitivity_Sequential_Statement_Chain
+        (Get_Sequential_Statement_Chain (Bod), Reads);
+
+      It := List_Iterate (Reads);
+      while Is_Valid (It) loop
+         Obj := Get_Object_Prefix (Get_Element (It));
+         if not Is_Signal_Parameter (Obj)
+           and then not Has_Signal (Sens, Obj)
+         then
+            Warning_Msg_Sem
+              (Warnid_Sensitivity, +Call,
+               "call is not sensitive to signal %i read by %n",
+               (+Obj, +Imp));
+            --  Avoid duplicate warnings.
+            Append_Element (Sens, Obj);
+         end if;
+         Next (It);
+      end loop;
+
+      Destroy_Iir_List (Reads);
+      Destroy_Iir_List (Sens);
+   end Check_Concurrent_Procedure_Call;
 end Vhdl.Sensitivity_Checks;

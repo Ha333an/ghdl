@@ -21,4 +21,9 @@ package Vhdl.Sensitivity_Checks is
    --  - check incomplete and over-specified sensitivity lists
    procedure Check_Sensitivity_List (Proc : Iir);
 
+   --  Check CALL, the call of a concurrent procedure call statement: emit a
+   --  warning if the procedure reads a signal which isn't a parameter, as the
+   --  statement is not sensitive to that signal.
+   procedure Check_Concurrent_Procedure_Call (Call : Iir);
+
 end Vhdl.Sensitivity_Checks;
