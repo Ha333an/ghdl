@@ -2446,6 +2446,172 @@ package body Vhdl.Sem is
       end case;
    end Clear_Suspend_Flag;
 
+   --  Emit a warning if subprogram SPEC (whose body is BOD) always calls
+   --  itself, as it will never return.  Only simple cases are detected: the
+   --  recursive call must be always executed.
+   procedure Check_Infinite_Recursion (Spec : Iir; Bod : Iir)
+   is
+      function Find_Call (Expr : Iir) return Iir;
+
+      --  Return True if the right operand may not be evaluated.
+      function Is_Short_Circuit (Imp : Iir) return Boolean is
+      begin
+         if Get_Kind (Imp) /= Iir_Kind_Function_Declaration then
+            --  Interface subprogram.
+            return False;
+         end if;
+         case Get_Implicit_Definition (Imp) is
+            when Iir_Predefined_Boolean_And
+              | Iir_Predefined_Boolean_Or
+              | Iir_Predefined_Boolean_Nand
+              | Iir_Predefined_Boolean_Nor
+              | Iir_Predefined_Bit_And
+              | Iir_Predefined_Bit_Or
+              | Iir_Predefined_Bit_Nand
+              | Iir_Predefined_Bit_Nor =>
+               return True;
+            when others =>
+               return False;
+         end case;
+      end Is_Short_Circuit;
+
+      function Find_Call_In_Assocs (Chain : Iir) return Iir
+      is
+         Assoc : Iir;
+         Res : Iir;
+      begin
+         Assoc := Chain;
+         while Assoc /= Null_Iir loop
+            if Get_Kind (Assoc) = Iir_Kind_Association_Element_By_Expression
+            then
+               Res := Find_Call (Get_Actual (Assoc));
+               if Res /= Null_Iir then
+                  return Res;
+               end if;
+            end if;
+            Assoc := Get_Chain (Assoc);
+         end loop;
+         return Null_Iir;
+      end Find_Call_In_Assocs;
+
+      --  Return a call to SPEC that is always executed during the evaluation
+      --  of EXPR, or Null_Iir if none was found.
+      function Find_Call (Expr : Iir) return Iir
+      is
+         Res : Iir;
+      begin
+         if Expr = Null_Iir then
+            return Null_Iir;
+         end if;
+
+         case Get_Kind (Expr) is
+            when Iir_Kind_Function_Call =>
+               if Get_Implementation (Expr) = Spec then
+                  return Expr;
+               end if;
+               return Find_Call_In_Assocs
+                 (Get_Parameter_Association_Chain (Expr));
+            when Iir_Kinds_Dyadic_Operator =>
+               if Get_Implementation (Expr) = Spec then
+                  return Expr;
+               end if;
+               Res := Find_Call (Get_Left (Expr));
+               if Res /= Null_Iir then
+                  return Res;
+               end if;
+               if Is_Short_Circuit (Get_Implementation (Expr)) then
+                  return Null_Iir;
+               else
+                  return Find_Call (Get_Right (Expr));
+               end if;
+            when Iir_Kinds_Monadic_Operator =>
+               if Get_Implementation (Expr) = Spec then
+                  return Expr;
+               end if;
+               return Find_Call (Get_Operand (Expr));
+            when Iir_Kind_Parenthesis_Expression
+              | Iir_Kind_Qualified_Expression
+              | Iir_Kind_Type_Conversion =>
+               return Find_Call (Get_Expression (Expr));
+            when Iir_Kind_Indexed_Name
+              | Iir_Kind_Slice_Name
+              | Iir_Kind_Selected_Element =>
+               return Find_Call (Get_Prefix (Expr));
+            when others =>
+               return Null_Iir;
+         end case;
+      end Find_Call;
+
+      El : Iir;
+      Call : Iir;
+      Last : Boolean;
+   begin
+      if Nbr_Errors /= 0 then
+         --  The body may not be fully analyzed.
+         return;
+      end if;
+
+      Call := Null_Iir;
+
+      --  Default value of the variables and constants.
+      El := Get_Declaration_Chain (Bod);
+      while Call = Null_Iir and then El /= Null_Iir loop
+         case Get_Kind (El) is
+            when Iir_Kind_Variable_Declaration
+              | Iir_Kind_Constant_Declaration =>
+               Call := Find_Call (Get_Default_Value (El));
+            when others =>
+               null;
+         end case;
+         El := Get_Chain (El);
+      end loop;
+
+      --  Statements, until the first one which may not be followed by the
+      --  next one.
+      El := Get_Sequential_Statement_Chain (Bod);
+      Last := False;
+      while Call = Null_Iir and then not Last and then El /= Null_Iir loop
+         case Get_Kind (El) is
+            when Iir_Kind_Null_Statement =>
+               null;
+            when Iir_Kind_Variable_Assignment_Statement =>
+               Call := Find_Call (Get_Expression (El));
+            when Iir_Kind_Procedure_Call_Statement =>
+               declare
+                  Pcall : constant Iir := Get_Procedure_Call (El);
+               begin
+                  if Get_Implementation (Pcall) = Spec then
+                     Call := El;
+                  else
+                     Call := Find_Call_In_Assocs
+                       (Get_Parameter_Association_Chain (Pcall));
+                  end if;
+               end;
+            when Iir_Kind_Report_Statement
+              | Iir_Kind_Assertion_Statement =>
+               --  The severity can stop the simulation.
+               Last := Get_Severity_Expression (El) /= Null_Iir;
+            when Iir_Kind_Return_Statement =>
+               Call := Find_Call (Get_Expression (El));
+               Last := True;
+            when Iir_Kind_If_Statement =>
+               Call := Find_Call (Get_Condition (El));
+               Last := True;
+            when Iir_Kind_Case_Statement =>
+               Call := Find_Call (Get_Expression (El));
+               Last := True;
+            when others =>
+               Last := True;
+         end case;
+         El := Get_Chain (El);
+      end loop;
+
+      if Call /= Null_Iir then
+         Warning_Msg_Sem
+           (Warnid_Runtime_Error, +Call, "%n always calls itself", +Spec);
+      end if;
+   end Check_Infinite_Recursion;
+
    procedure Sem_Subprogram_Body (Subprg : Iir)
    is
       Spec : constant Iir := Get_Subprogram_Specification (Subprg);
@@ -2500,6 +2666,8 @@ package body Vhdl.Sem is
       Unelaborated_Use_Allowed := True;
 
       Sem_Sequential_Statements (Spec, Subprg);
+
+      Check_Infinite_Recursion (Spec, Subprg);
 
       Set_Is_Within_Flag (Spec, False);
       Close_Declarative_Region;
