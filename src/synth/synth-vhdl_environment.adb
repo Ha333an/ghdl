@@ -104,6 +104,86 @@ package body Synth.Vhdl_Environment is
                                Otype  : Vhdl.Nodes.Node;
                                Typ    : Type_Acc;
                                Off    : Width;
+                               Wd     : Width);
+
+   --  Likewise, but for an array.  PREFIX ends with the open parenthesis and
+   --  the indexes of the previous dimensions.
+   procedure Info_Subnet_Array (Loc    : Location_Type;
+                                Prefix : String;
+                                Otype  : Vhdl.Nodes.Node;
+                                Typ    : Type_Acc;
+                                Off    : Width;
+                                Wd     : Width)
+   is
+      El_Wd : constant Width := Typ.Arr_El.W;
+      --  Indexes (from the right) of the first and last elements.
+      First, Last : Uns32;
+
+      --  Display bits SUB_OFF .. SUB_OFF + SUB_WD - 1 of element IDX.
+      procedure Info_Element (Idx : Uns32; Sub_Off : Width; Sub_Wd : Width)
+      is
+         Name : constant String :=
+           Prefix & Info_Subrange_Vhdl (Idx, 1, Typ.Abound);
+      begin
+         if not Typ.Alast then
+            Info_Subnet_Array
+              (Loc, Name & ", ", Otype, Typ.Arr_El, Sub_Off, Sub_Wd);
+         elsif Sub_Wd = El_Wd then
+            Info_Msg_Synth (+Loc, "  " & Name & ")");
+         else
+            Info_Subnet_Vhdl
+              (Loc, Name & ")", Vhdl.Nodes.Get_Element_Subtype (Otype),
+               Typ.Arr_El, Sub_Off, Sub_Wd);
+         end if;
+      end Info_Element;
+   begin
+      if El_Wd = 0 then
+         return;
+      end if;
+
+      First := Off / El_Wd;
+      Last := (Off + Wd - 1) / El_Wd;
+
+      if First = Last then
+         Info_Element (First, Off mod El_Wd, Wd);
+         return;
+      end if;
+
+      --  The leftmost element (if partially covered).
+      if (Off + Wd) mod El_Wd /= 0 then
+         Info_Element (Last, 0, (Off + Wd) mod El_Wd);
+         Last := Last - 1;
+      end if;
+
+      --  All the elements that are fully covered.
+      if Off mod El_Wd /= 0 then
+         First := First + 1;
+      end if;
+      if First <= Last then
+         if Typ.Alast then
+            Info_Msg_Synth
+              (+Loc,
+               "  " & Prefix
+                 & Info_Subrange_Vhdl (First, Last - First + 1, Typ.Abound)
+                 & ")");
+         else
+            for I in reverse First .. Last loop
+               Info_Element (I, 0, El_Wd);
+            end loop;
+         end if;
+      end if;
+
+      --  The rightmost element (if partially covered).
+      if Off mod El_Wd /= 0 then
+         Info_Element (First - 1, Off mod El_Wd, El_Wd - Off mod El_Wd);
+      end if;
+   end Info_Subnet_Array;
+
+   procedure Info_Subnet_Vhdl (Loc    : Location_Type;
+                               Prefix : String;
+                               Otype  : Vhdl.Nodes.Node;
+                               Typ    : Type_Acc;
+                               Off    : Width;
                                Wd     : Width) is
    begin
       case Typ.Kind is
@@ -114,8 +194,9 @@ package body Synth.Vhdl_Environment is
               (+Loc,
                "  " & Prefix
                  & "(" & Info_Subrange_Vhdl (Off, Wd, Typ.Abound) & ")");
-         when Type_Slice
-            | Type_Array =>
+         when Type_Array =>
+            Info_Subnet_Array (Loc, Prefix & "(", Otype, Typ, Off, Wd);
+         when Type_Slice =>
             Info_Msg_Synth (+Loc, "  " & Prefix & "(??)");
          when Type_Record =>
             declare
