@@ -14,6 +14,7 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <gnu.org/licenses>.
 with Interfaces.C; use Interfaces.C;
+with Grt.Wave_Control;
 
 package body Foreigns is
    function Ceil (Arg : double) return double;
@@ -131,7 +132,11 @@ package body Foreigns is
       (new String'("tanh"), Tanh'Address),
       (new String'("asinh"), Asinh'Address),
       (new String'("acosh"), Acosh'Address),
-      (new String'("atanh"), Atanh'Address)
+      (new String'("atanh"), Atanh'Address),
+      (new String'("ghdl_wave_start"),
+       Grt.Wave_Control.Ghdl_Wave_Start'Address),
+      (new String'("ghdl_wave_stop"),
+       Grt.Wave_Control.Ghdl_Wave_Stop'Address)
      );
 
    function Find_Foreign (Name : String) return Address is

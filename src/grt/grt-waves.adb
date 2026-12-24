@@ -49,6 +49,7 @@ with Grt.Wave_Opt.File; use Grt.Wave_Opt.File;
 with Grt.Wave_Opt.Design; use Grt.Wave_Opt.Design;
 with Grt.Algos; use Grt.Algos;
 with Grt.Options;
+with Grt.Wave_Control; use Grt.Wave_Control;
 
 pragma Elaborate_All (Grt.Rtis_Utils);
 pragma Elaborate_All (Grt.Table);
@@ -1841,11 +1842,19 @@ package body Grt.Waves is
       Wave_Put ("ESN" & NUL);
    end Write_Snapshot;
 
+   --  State of the dump.
+   Is_Active : Boolean := False;
+
+   --  True once the first snapshot has been written.
+   Has_Snapshot : Boolean := False;
+
    procedure Wave_Start_Cb (Arg : System.Address)
    is
       pragma Unreferenced (Arg);
    begin
       Write_Snapshot;
+      Has_Snapshot := True;
+      Is_Active := True;
    end Wave_Start_Cb;
 
    procedure Wave_Cycle;
@@ -1945,16 +1954,19 @@ package body Grt.Waves is
       Diff : Std_Time;
       Sig : Ghdl_Signal_Ptr;
       Last : Dump_Table_Index;
+      Action : Wave_Action;
    begin
-      if Current_Time < Options.Wave_Start_Time then
-         --  Not yet started.
+      Next_Action (Options.Wave_Start_Time, Is_Active, Action);
+
+      if Action = Wave_None or Action = Wave_Suspend then
+         --  Not yet started or suspended.
          Discard_Changed_Signals;
          return;
-      elsif Current_Time = Options.Wave_Start_Time and then Current_Time /= 0
-      then
+      elsif Action = Wave_Dump_All and not Has_Snapshot then
          --  First dump.
          Discard_Changed_Signals;
          Write_Snapshot;
+         Has_Snapshot := True;
          Wave_Time := Current_Time;
          return;
       end if;
@@ -1977,7 +1989,7 @@ package body Grt.Waves is
             E : Psl_Entry renames Psl_Table.Table (I);
             Num : Dump_Table_Index;
          begin
-            if E.Last /= E.Count.all then
+            if E.Last /= E.Count.all or Action = Wave_Dump_All then
                E.Last := E.Count.all;
                Num := Dump_Table_Index (I);
                Wave_Put_ULEB128 (Ghdl_U32 (Num - Last));
@@ -1988,7 +2000,15 @@ package body Grt.Waves is
       end loop;
 
       --  Dump signals.
-      if Changed_Sig_Table.First <= Changed_Sig_Table.Last then
+      if Action = Wave_Dump_All then
+         --  Resumed: any signal may have changed.
+         Discard_Changed_Signals;
+         for I in Psl_Table.Last + 1 .. Dump_Table.Last loop
+            Wave_Put_ULEB128 (Ghdl_U32 (Dump_Table_Index (I) - Last));
+            Last := Dump_Table_Index (I);
+            Write_Signal_Value (Dump_Table.Table (I));
+         end loop;
+      elsif Changed_Sig_Table.First <= Changed_Sig_Table.Last then
          Sort (Changed_Sig_Table.Last);
          for I in Changed_Sig_Table.First .. Changed_Sig_Table.Last loop
             Sig := Changed_Sig_Table.Table(I);

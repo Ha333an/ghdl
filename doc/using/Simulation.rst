@@ -348,6 +348,34 @@ the end of the current cycle, so that the waveform file is complete.  The next o
   the simulation is not interesting.  The syntax of `TIME` is the same as for
   :option:`--stop-time`.
 
+A design can also suspend and resume the dump of the waveforms, for example to
+skip a long initialization.  Declare these foreign procedures in a package or
+in any declarative part, and call them from a process:
+
+.. code-block:: VHDL
+
+  procedure wave_start;
+  attribute foreign of wave_start : procedure is "VHPIDIRECT ghdl_wave_start";
+  procedure wave_start is
+  begin
+    assert false report "VHPI" severity failure;
+  end wave_start;
+
+  procedure wave_stop;
+  attribute foreign of wave_stop : procedure is "VHPIDIRECT ghdl_wave_stop";
+  procedure wave_stop is
+  begin
+    assert false report "VHPI" severity failure;
+  end wave_stop;
+
+The dump is enabled at the beginning.  Calls have effect at the end of the
+current time step: the changes of the time step that calls ``ghdl_wave_stop``
+are not written, and the value of all signals is written at the end of the time
+step that calls ``ghdl_wave_start``.  Nothing is written before the time set by
+:option:`--wave-start-time`.  This applies to all the waveform formats.  The
+suspension is marked in VCD and FST files; in GHW files, the signals keep their
+last value.  The calls are ignored if there is no waveform file.
+
 Export hierarchy and references
 ===============================
 

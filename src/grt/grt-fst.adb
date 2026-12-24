@@ -56,6 +56,7 @@ with Grt.To_Strings;
 with Grt.Wave_Opt; use Grt.Wave_Opt;
 with Grt.Wave_Opt.Design; use Grt.Wave_Opt.Design;
 with Grt.Options;
+with Grt.Wave_Control; use Grt.Wave_Control;
 pragma Elaborate_All (Grt.Table);
 
 package body Grt.Fst is
@@ -682,32 +683,47 @@ package body Grt.Fst is
 
    Last_Time : Std_Time := 0;
 
+   --  State of the dump.
+   Is_Active : Boolean := False;
+   Was_Suspended : Boolean := False;
+
    --  Called before each non delta cycle.
-   procedure Fst_Cycle is
+   procedure Fst_Cycle
+   is
+      Action : Wave_Action;
    begin
-      if Current_Time < Options.Wave_Start_Time then
-         --  Not yet started.
+      Next_Action (Options.Wave_Start_Time, Is_Active, Action);
+
+      if Action = Wave_None then
+         --  Not yet started or suspended.
          return;
       end if;
 
-      --  Disp values.
       fstWriterEmitTimeChange (Context, Unsigned_64 (Current_Time));
       Last_Time := Current_Time;
 
-      if Current_Time = Options.Wave_Start_Time then
-         --  Disp all values.
-         for I in Fst_Table.First .. Fst_Table.Last loop
-            Fst_Put_Var (I);
-         end loop;
-      else
-         --  Disp only values changed.
-         for I in Fst_Table.First .. Fst_Table.Last loop
-            if Verilog_Wire_Changed (Fst_Table.Table (I).Wire, Current_Time)
-            then
-               Fst_Put_Var (I);
+      case Action is
+         when Wave_None =>
+            null;
+         when Wave_Dump_All =>
+            if Was_Suspended then
+               fstWriterEmitDumpActive (Context, 1);
+               Was_Suspended := False;
             end if;
-         end loop;
-      end if;
+            for I in Fst_Table.First .. Fst_Table.Last loop
+               Fst_Put_Var (I);
+            end loop;
+         when Wave_Suspend =>
+            fstWriterEmitDumpActive (Context, 0);
+            Was_Suspended := True;
+         when Wave_Dump_Changes =>
+            for I in Fst_Table.First .. Fst_Table.Last loop
+               if Verilog_Wire_Changed (Fst_Table.Table (I).Wire, Current_Time)
+               then
+                  Fst_Put_Var (I);
+               end if;
+            end loop;
+      end case;
    end Fst_Cycle;
 
    --  Called at the end of the simulation.

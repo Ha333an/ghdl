@@ -70,6 +70,7 @@ with Grt.Vstrings; use Grt.Vstrings;
 -- with Grt.Wave_Opt; use Grt.Wave_Opt;
 -- with Grt.Wave_Opt.Design; use Grt.Wave_Opt.Design;
 with Grt.Options;
+with Grt.Wave_Control; use Grt.Wave_Control;
 with Grt.Waves;
 pragma Elaborate_All (Tables);
 
@@ -1026,23 +1027,37 @@ package body Simul.Fst is
 
    Last_Time : Std_Time := 0;
 
+   --  State of the dump.
+   Is_Active : Boolean := False;
+   Was_Suspended : Boolean := False;
+
    --  Called before each non delta cycle.
    procedure Fst_Cycle
    is
       Last : Natural;
+      Action : Wave_Action;
    begin
-      if Current_Time < Grt.Options.Wave_Start_Time then
-         --  Not yet started.
+      Next_Action (Grt.Options.Wave_Start_Time, Is_Active, Action);
+
+      if Action = Wave_None then
+         --  Not yet started or suspended.
          Discard_Changed_Signals;
          return;
       end if;
 
-      --  Disp values.
       fstWriterEmitTimeChange (Context, Unsigned_64 (Current_Time));
       Last_Time := Current_Time;
 
-      if Current_Time = Grt.Options.Wave_Start_Time then
-         --  Disp all values.
+      if Action = Wave_Suspend then
+         Discard_Changed_Signals;
+         fstWriterEmitDumpActive (Context, 0);
+         Was_Suspended := True;
+      elsif Action = Wave_Dump_All then
+         Discard_Changed_Signals;
+         if Was_Suspended then
+            fstWriterEmitDumpActive (Context, 1);
+            Was_Suspended := False;
+         end if;
          for I in Fst_Table.First .. Fst_Table.Last loop
             Fst_Put_Var (Fst_Table.Table (I));
          end loop;

@@ -1,0 +1,59 @@
+--  GHDL Run Time (GRT) - control of the waveform dumpers.
+--  Copyright (C) 2026 Tristan Gingold
+--
+--  This program is free software: you can redistribute it and/or modify
+--  it under the terms of the GNU General Public License as published by
+--  the Free Software Foundation, either version 2 of the License, or
+--  (at your option) any later version.
+--
+--  This program is distributed in the hope that it will be useful,
+--  but WITHOUT ANY WARRANTY; without even the implied warranty of
+--  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--  GNU General Public License for more details.
+--
+--  You should have received a copy of the GNU General Public License
+--  along with this program.  If not, see <gnu.org/licenses>.
+--
+--  As a special exception, if other files instantiate generics from this
+--  unit, or you link this unit with other files to produce an executable,
+--  this unit does not by itself cause the resulting executable to be
+--  covered by the GNU General Public License. This exception does not
+--  however invalidate any other reasons why the executable file might be
+--  covered by the GNU Public License.
+
+package body Grt.Wave_Control is
+   --  Set by the design.
+   Enabled : Boolean := True;
+
+   procedure Ghdl_Wave_Start is
+   begin
+      Enabled := True;
+   end Ghdl_Wave_Start;
+
+   procedure Ghdl_Wave_Stop is
+   begin
+      Enabled := False;
+   end Ghdl_Wave_Stop;
+
+   procedure Next_Action (Start_Time : Std_Time;
+                          Active : in out Boolean;
+                          Action : out Wave_Action) is
+   begin
+      if Current_Time = Std_Time'Last then
+         --  No more events, this is not a real time step.
+         Action := Wave_None;
+      elsif Enabled and then Current_Time >= Start_Time then
+         if Active then
+            Action := Wave_Dump_Changes;
+         else
+            Active := True;
+            Action := Wave_Dump_All;
+         end if;
+      elsif Active then
+         Active := False;
+         Action := Wave_Suspend;
+      else
+         Action := Wave_None;
+      end if;
+   end Next_Action;
+end Grt.Wave_Control;

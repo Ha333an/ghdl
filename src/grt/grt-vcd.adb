@@ -54,6 +54,7 @@ with Grt.Wave_Opt; use Grt.Wave_Opt;
 with Grt.Wave_Opt.Design; use Grt.Wave_Opt.Design;
 with Grt.Fcvt;
 with Grt.Options;
+with Grt.Wave_Control; use Grt.Wave_Control;
 pragma Elaborate_All (Grt.Table);
 
 package body Grt.Vcd is
@@ -880,6 +881,30 @@ package body Grt.Vcd is
       Vcd_Newline;
    end Vcd_Put_Var;
 
+   --  Write an unknown value, to mark the suspension of the dump.
+   procedure Vcd_Put_Unknown (I : Vcd_Index_Type) is
+   begin
+      case Vcd_Table.Table (I).Vtype is
+         when Vcd_Bit
+           | Vcd_Bool
+           | Vcd_Stdlogic =>
+            Vcd_Putc ('x');
+         when Vcd_Integer32
+           | Vcd_Bitvector
+           | Vcd_Stdlogic_Vector =>
+            Vcd_Put ("bx ");
+         when Vcd_Float64
+           | Vcd_Enum8
+           | Vcd_Bad
+           | Vcd_Array
+           | Vcd_Struct =>
+            --  There is no unknown value.
+            return;
+      end case;
+      Vcd_Put_Idcode (I);
+      Vcd_Newline;
+   end Vcd_Put_Unknown;
+
    function Verilog_Wire_Changed (Info : Verilog_Wire_Info; Last : Std_Time)
                                  return Boolean is
    begin
@@ -1025,12 +1050,19 @@ package body Grt.Vcd is
       Force_Cycle_At (Options.Wave_Start_Time);
    end Vcd_Start;
 
+   --  State of the dump.
+   Is_Active : Boolean := False;
+   Was_Suspended : Boolean := False;
+
    --  Called before each non delta cycle.
    procedure Vcd_Cycle
    is
       Time_Displayed : Boolean := False;
+      Action : Wave_Action;
    begin
-      if Current_Time < Options.Wave_Start_Time then
+      Next_Action (Options.Wave_Start_Time, Is_Active, Action);
+
+      if Action = Wave_None and not Was_Suspended then
          --  Not yet started.
          return;
       end if;
@@ -1039,27 +1071,46 @@ package body Grt.Vcd is
          Last_Cycle_Time := Current_Time;
       end if;
 
-      if Current_Time = Options.Wave_Start_Time then
-         --  Disp all values.
-         Vcd_Put_Time (Current_Time);
-         Last_Time_Written := Current_Time;
-         for I in Vcd_Table.First .. Vcd_Table.Last loop
-            Vcd_Put_Var (I);
-         end loop;
-      else
-         --  Disp only values changed.
-         --  Output timestamp only if at least one signal changed.
-         for I in Vcd_Table.First .. Vcd_Table.Last loop
-            if Verilog_Wire_Changed (Vcd_Table.Table (I), Current_Time) then
-               if not Time_Displayed then
-                  Vcd_Put_Time (Current_Time);
-                  Last_Time_Written := Current_Time;
-                  Time_Displayed := True;
-               end if;
-               Vcd_Put_Var (I);
+      case Action is
+         when Wave_None =>
+            null;
+         when Wave_Dump_All =>
+            Vcd_Put_Time (Current_Time);
+            Last_Time_Written := Current_Time;
+            if Was_Suspended then
+               Vcd_Put ("$dumpon");
+               Vcd_Newline;
             end if;
-         end loop;
-      end if;
+            for I in Vcd_Table.First .. Vcd_Table.Last loop
+               Vcd_Put_Var (I);
+            end loop;
+            if Was_Suspended then
+               Vcd_Put_End;
+               Was_Suspended := False;
+            end if;
+         when Wave_Suspend =>
+            Vcd_Put_Time (Current_Time);
+            Last_Time_Written := Current_Time;
+            Vcd_Put ("$dumpoff");
+            Vcd_Newline;
+            for I in Vcd_Table.First .. Vcd_Table.Last loop
+               Vcd_Put_Unknown (I);
+            end loop;
+            Vcd_Put_End;
+            Was_Suspended := True;
+         when Wave_Dump_Changes =>
+            --  Output timestamp only if at least one signal changed.
+            for I in Vcd_Table.First .. Vcd_Table.Last loop
+               if Verilog_Wire_Changed (Vcd_Table.Table (I), Current_Time) then
+                  if not Time_Displayed then
+                     Vcd_Put_Time (Current_Time);
+                     Last_Time_Written := Current_Time;
+                     Time_Displayed := True;
+                  end if;
+                  Vcd_Put_Var (I);
+               end if;
+            end loop;
+      end case;
    end Vcd_Cycle;
 
    --  Called at the end of the simulation.
