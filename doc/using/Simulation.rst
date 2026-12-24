@@ -362,7 +362,7 @@ Export hierarchy and references
 
   * ``proc`` Like ``inst`` but also display processes.
 
-  * ``port`` Like ``proc`` but display ports and signals too.
+  * ``port`` Like ``proc`` but display ports, signals and generics (with their value) too.
     If `KIND` is not specified, the hierarchy is displayed with the ``port`` mode.
 
 .. option:: --xref-html [options] files...

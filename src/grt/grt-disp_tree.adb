@@ -28,6 +28,7 @@ with Grt.Astdio; use Grt.Astdio;
 with Grt.Types; use Grt.Types;
 with Grt.Errors; use Grt.Errors;
 with Grt.Rtis_Addr; use Grt.Rtis_Addr;
+with Grt.Rtis_Utils; use Grt.Rtis_Utils;
 with Grt.Hooks; use Grt.Hooks;
 
 package body Grt.Disp_Tree is
@@ -37,7 +38,7 @@ package body Grt.Disp_Tree is
       Disp_Tree_None,  --  Do not disp tree.
       Disp_Tree_Inst,  --  Disp entities, arch, package, blocks, components.
       Disp_Tree_Proc,  --  As above plus processes
-      Disp_Tree_Port   --  As above plus ports and signals.
+      Disp_Tree_Port   --  As above plus generics, ports and signals.
      );
    Disp_Tree_Flag : Disp_Tree_Kind := Disp_Tree_None;
 
@@ -63,6 +64,7 @@ package body Grt.Disp_Tree is
               | Ghdl_Rtik_Instance =>
                return;
             when Ghdl_Rtik_Signal
+              | Ghdl_Rtik_Generic
               | Ghdl_Rtik_Port
               | Ghdl_Rtik_Guard =>
                if Disp_Tree_Flag >= Disp_Tree_Port then
@@ -132,6 +134,8 @@ package body Grt.Disp_Tree is
            | Ghdl_Rtik_Guard
            | Ghdl_Rtik_Iterator =>
             Disp_Name (To_Ghdl_Rtin_Object_Acc (Rti).Name);
+         when Ghdl_Rtik_Generic =>
+            Disp_Name (To_Ghdl_Rtin_Object_Acc (Rti).Name);
          when Ghdl_Rtik_Instance =>
             Disp_Name (To_Ghdl_Rtin_Instance_Acc (Rti).Name);
          when others =>
@@ -183,6 +187,18 @@ package body Grt.Disp_Tree is
             Put ("]");
          when Ghdl_Rtik_Guard =>
             Put (" [guard]");
+         when Ghdl_Rtik_Generic =>
+            Put (" [generic] := ");
+            declare
+               Obj : constant Ghdl_Rtin_Object_Acc :=
+                 To_Ghdl_Rtin_Object_Acc (Rti);
+               Base, Bounds : Address;
+            begin
+               Object_To_Base_Bounds
+                 (Obj.Obj_Type, Loc_To_Addr (Obj.Common.Depth, Obj.Loc, Ctxt),
+                  Base, Bounds);
+               Disp_Value (stdout, Obj.Obj_Type, Ctxt, Base, Bounds, False);
+            end;
          when Ghdl_Rtik_Iterator =>
             Put (" [iterator]");
          when Ghdl_Rtik_Instance =>
