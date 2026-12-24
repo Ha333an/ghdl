@@ -224,7 +224,7 @@
             },
             "end": {
               "line": 14,
-              "character": 2
+              "character": 4
             }
           },
           "message": "'<=' is expected instead of \"co\"",
@@ -239,7 +239,7 @@
             },
             "end": {
               "line": 12,
-              "character": 2
+              "character": 3
             }
           },
           "message": "no declaration for \"e\"",
@@ -254,7 +254,7 @@
             },
             "end": {
               "line": 14,
-              "character": 2
+              "character": 4
             }
           },
           "message": "port \"co\" cannot be read",
@@ -269,7 +269,7 @@
             },
             "end": {
               "line": 14,
-              "character": 20
+              "character": 22
             }
           },
           "message": "no function declarations for operator \"or\"",
@@ -285,7 +285,7 @@
                   },
                   "end": {
                     "line": 14,
-                    "character": 20
+                    "character": 22
                   }
                 }
               },
@@ -351,7 +351,7 @@
             },
             "end": {
               "line": 14,
-              "character": 2
+              "character": 4
             }
           },
           "message": "'<=' is expected instead of \"co\"",
@@ -366,7 +366,7 @@
             },
             "end": {
               "line": 12,
-              "character": 2
+              "character": 4
             }
           },
           "message": "no declaration for \"er\"",
@@ -381,7 +381,7 @@
             },
             "end": {
               "line": 14,
-              "character": 2
+              "character": 4
             }
           },
           "message": "port \"co\" cannot be read",
@@ -396,7 +396,7 @@
             },
             "end": {
               "line": 14,
-              "character": 20
+              "character": 22
             }
           },
           "message": "no function declarations for operator \"or\"",
@@ -412,7 +412,7 @@
                   },
                   "end": {
                     "line": 14,
-                    "character": 20
+                    "character": 22
                   }
                 }
               },
@@ -438,7 +438,7 @@
             },
             "end": {
               "line": 14,
-              "character": 2
+              "character": 4
             }
           },
           "message": "'<=' is expected instead of \"co\"",
@@ -453,7 +453,7 @@
             },
             "end": {
               "line": 12,
-              "character": 2
+              "character": 5
             }
           },
           "message": "no declaration for \"err\"",
@@ -468,7 +468,7 @@
             },
             "end": {
               "line": 14,
-              "character": 2
+              "character": 4
             }
           },
           "message": "port \"co\" cannot be read",
@@ -483,7 +483,7 @@
             },
             "end": {
               "line": 14,
-              "character": 20
+              "character": 22
             }
           },
           "message": "no function declarations for operator \"or\"",
@@ -499,7 +499,7 @@
                   },
                   "end": {
                     "line": 14,
-                    "character": 20
+                    "character": 22
                   }
                 }
               },
@@ -565,7 +565,7 @@
             },
             "end": {
               "line": 12,
-              "character": 2
+              "character": 5
             }
           },
           "message": "no declaration for \"err\"",

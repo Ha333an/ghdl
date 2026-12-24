@@ -39,6 +39,7 @@ configuration read from :file:`hdl-prj.json`, and re-analyzes what an edit inval
 
 import logging
 import os
+import re
 import json
 from ctypes import byref
 import pyGHDL.libghdl as libghdl
@@ -61,6 +62,37 @@ from pyGHDL.lsp import LSPException
 from . import document, symbols
 
 log = logging.getLogger(__name__)
+
+# A VHDL token, used to compute the range of a diagnostic.
+_TOKEN = re.compile(
+    rb"[0-9][0-9A-Za-z_.#]*"  # Number, bit string prefix
+    rb"|[A-Za-z_\xc0-\xff][0-9A-Za-z_\xc0-\xff]*"  # Identifier, keyword
+    rb'|\\[^\\\r\n]*\\'  # Extended identifier
+    rb'|"[^"\r\n]*"'  # String
+    rb"|'[^\r\n]'"  # Character
+    rb"|\?/=|\?<=|\?>=|\?=|\?<|\?>|\?\?|<=|>=|=>|:=|/=|\*\*|<>|<<|>>"  # Delimiters
+    rb"|[!-~]"
+)
+
+
+def _token_length(sfe, line: int, offset: int) -> int:
+    """
+    Compute the length of the token at a position, as messages only have a start position.
+
+    :param sfe:    The source file entry.
+    :param line:   The line number, starting from 1.
+    :param offset: The offset in the line, starting from 0.
+    :returns:      The number of characters of the token, or 0 if there is no token.
+    """
+    if line <= 0:
+        return 0
+    pos = files_map.File_Line_To_Position(sfe, line) + offset
+    # A token is on a single line; do not consider very long ones.
+    end = min(pos + 256, files_map.Get_File_Length(sfe))
+    if pos < 0 or pos >= end:
+        return 0
+    m = _TOKEN.match(files_map.Get_File_Buffer(sfe)[pos:end])
+    return m.end() if m else 0
 
 
 class ProjectError(LSPException):
@@ -407,9 +439,10 @@ class Workspace(object):
             if hdr.file == 0:
                 # Possible for error limit reached.
                 continue
+            length = hdr.length or _token_length(hdr.file, hdr.line, hdr.offset)
             err_range = {
                 "start": {"line": hdr.line - 1, "character": hdr.offset},
-                "end": {"line": hdr.line - 1, "character": hdr.offset + hdr.length},
+                "end": {"line": hdr.line - 1, "character": hdr.offset + length},
             }
             if hdr.group <= errorout_memory.Msg_Main:
                 if hdr.id <= errorout.Msgid.Msgid_Note:

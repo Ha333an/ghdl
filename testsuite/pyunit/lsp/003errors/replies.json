@@ -43,7 +43,7 @@
             },
             "end": {
               "line": 2,
-              "character": 9
+              "character": 27
             }
           },
           "message": "use of synopsys package \"std_logic_unsigned\" needs the -fsynopsys option",

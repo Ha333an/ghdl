@@ -43,7 +43,7 @@
             },
             "end": {
               "line": 6,
-              "character": 0
+              "character": 3
             }
           },
           "message": "'<=' is expected instead of 'end'",
@@ -58,7 +58,7 @@
             },
             "end": {
               "line": 6,
-              "character": 0
+              "character": 3
             }
           },
           "message": "primary expression expected",
@@ -106,7 +106,7 @@
             },
             "end": {
               "line": 5,
-              "character": 56
+              "character": 57
             }
           },
           "message": "no declaration for \"\u00e9\"",
