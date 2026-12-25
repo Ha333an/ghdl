@@ -1077,8 +1077,18 @@ package body Trans.Chap5 is
                   end;
                end if;
             when Iir_Kind_Association_Element_Type =>
-               --  TODO: also elaborate the type ??
-               null;
+               --  Elaborate the anonymous subtype.  It was translated by
+               --  Translate_Interface_Type_Association.
+               declare
+                  Def : constant Iir := Get_Actual (Assoc);
+               begin
+                  if Is_Proper_Subtype_Indication (Def)
+                    and then Get_Info (Def) /= null
+                  then
+                     Set_Map_Env (Actual_Env);
+                     Chap3.Elab_Subtype_Definition (Def);
+                  end if;
+               end;
             when Iir_Kind_Association_Element_Subprogram =>
                null;
             when others =>

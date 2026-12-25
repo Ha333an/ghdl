@@ -74,6 +74,7 @@ package Trans.Chap3 is
    --  It generates code to do type elaboration.
    procedure Elab_Type_Declaration (Decl : Iir);
    procedure Elab_Subtype_Declaration (Decl : Iir_Subtype_Declaration);
+   procedure Elab_Subtype_Definition (Def : Iir);
 
    --  Builders.
    --  A complex type is a type whose size is not locally static.

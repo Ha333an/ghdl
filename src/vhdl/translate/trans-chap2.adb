@@ -151,6 +151,23 @@ package body Trans.Chap2 is
 
       --  Translate generic constants (for subprogram instantiations)
       Chap4.Translate_Generic_Chain (Spec);
+      if Get_Kind (Spec) in Iir_Kinds_Subprogram_Instantiation_Declaration then
+         --  Translate anonymous subtypes associated to interface types.
+         declare
+            Assoc : Iir;
+            Assoc_Inter : Iir;
+         begin
+            Assoc := Get_Generic_Map_Aspect_Chain (Spec);
+            Assoc_Inter := Get_Generic_Chain (Spec);
+            while Assoc /= Null_Iir loop
+               if Get_Kind (Assoc) = Iir_Kind_Association_Element_Type then
+                  Chap4.Translate_Interface_Type_Association
+                    (Get_Association_Interface (Assoc, Assoc_Inter), Assoc);
+               end if;
+               Next_Association_Interface (Assoc, Assoc_Inter);
+            end loop;
+         end;
+      end if;
 
       --  Translate interface types.
       Inter := Get_Interface_Declaration_Chain (Spec);

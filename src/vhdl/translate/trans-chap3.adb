@@ -2601,7 +2601,6 @@ package body Trans.Chap3 is
    --  Initialize the objects related to a type (type range and type
    --  descriptor).
    procedure Elab_Type_Definition (Def : Iir);
-   procedure Elab_Subtype_Definition (Def : Iir);
 
    procedure Elab_Type_Definition_Depend is new Handle_Anonymous_Subtypes
      (Handle_A_Subtype => Elab_Subtype_Definition);

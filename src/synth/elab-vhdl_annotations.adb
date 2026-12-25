@@ -456,6 +456,42 @@ package body Elab.Vhdl_Annotations is
       Info.Nbr_Objects := Info.Nbr_Objects + 1;
    end Annotate_Component_Declaration;
 
+   --  Annotate the generics of instantiation DECL: annotate the interfaces,
+   --  but specially handle interface type.
+   procedure Annotate_Generic_Associations (Info : Sim_Info_Acc; Decl : Iir)
+   is
+      use Elab.Vhdl_Utils;
+      Init : Association_Iterator_Init;
+      It : Association_Iterator;
+      Assoc : Iir;
+      Inter : Iir;
+      Act : Iir;
+   begin
+      Init := Association_Iterator_Build
+        (Get_Generic_Chain (Decl),
+         Get_Generic_Map_Aspect_Chain (Decl));
+
+      --  Need to use iterators so that associations are processed in the
+      --  order of the interfaces.
+      Association_Iterate_Init (It, Init);
+      Association_Iterate_Next (It, Inter, Assoc);
+      while Inter /= Null_Node loop
+         Annotate_Interface_Declaration (Info, Inter, True);
+
+         if Get_Kind (Inter) = Iir_Kind_Interface_Type_Declaration then
+            --  For anonymous subtype, re-use the annotation of the
+            --  interface type definition.
+            --  If it is named, the definition will be reachable.
+            Act := Get_Actual (Assoc);
+            if Get_Kind (Act) not in Iir_Kinds_Denoting_Name then
+               Set_Ann
+                 (Act, Get_Ann (Get_Interface_Type_Definition (Inter)));
+            end if;
+         end if;
+         Association_Iterate_Next (It, Inter, Assoc);
+      end loop;
+   end Annotate_Generic_Associations;
+
    --  For package declaration or package instantiation declaration.
    procedure Annotate_Package_Declaration
      (Block_Info : Sim_Info_Acc; Decl: Iir)
@@ -490,39 +526,7 @@ package body Elab.Vhdl_Annotations is
       end if;
 
       if Is_Inst then
-         --  Annotate the interfaces, but specially handle interface type.
-         declare
-            use Elab.Vhdl_Utils;
-            Init : Association_Iterator_Init;
-            It : Association_Iterator;
-            Assoc : Iir;
-            Inter : Iir;
-            Act : Iir;
-         begin
-            Init := Association_Iterator_Build
-              (Get_Generic_Chain (Decl),
-               Get_Generic_Map_Aspect_Chain (Decl));
-
-            --  Need to use iterators so that associations are processed in the
-            --  order of the interfaces.
-            Association_Iterate_Init (It, Init);
-            Association_Iterate_Next (It, Inter, Assoc);
-            while Inter /= Null_Node loop
-               Annotate_Interface_Declaration (Package_Info, Inter, True);
-
-               if Get_Kind (Inter) = Iir_Kind_Interface_Type_Declaration then
-                  --  For anonymous subtype, re-use the annotation of the
-                  --  interface type definition.
-                  --  If it is named, the definition will be reachable.
-                  Act := Get_Actual (Assoc);
-                  if Get_Kind (Act) not in Iir_Kinds_Denoting_Name then
-                     Set_Ann
-                       (Act, Get_Ann (Get_Interface_Type_Definition (Inter)));
-                  end if;
-               end if;
-               Association_Iterate_Next (It, Inter, Assoc);
-            end loop;
-         end;
+         Annotate_Generic_Associations (Package_Info, Decl);
       else
          Header := Get_Package_Header (Decl);
          if Header /= Null_Iir then
@@ -704,8 +708,7 @@ package body Elab.Vhdl_Annotations is
             Annotate_Subprogram_Body (Block_Info, Decl);
          when Iir_Kinds_Subprogram_Instantiation_Declaration =>
             if Get_Use_Flag (Decl) then
-               Annotate_Interface_List
-                 (Block_Info, Get_Generic_Chain (Decl), True);
+               Annotate_Generic_Associations (Block_Info, Decl);
                Annotate_Subprogram_Interfaces_Type (Block_Info, Decl);
                Annotate_Subprogram_Specification (Block_Info, Decl);
             end if;
