@@ -2842,6 +2842,9 @@ package body Synth.Vhdl_Expr is
             return Elab.Vhdl_Expr.Exec_Value_Attribute (Syn_Inst, Expr);
          when Iir_Kind_Image_Attribute =>
             return Elab.Vhdl_Expr.Exec_Image_Attribute (Syn_Inst, Expr);
+         when Iir_Kind_Simple_Name_Attribute =>
+            return Synth_Expression_With_Type
+              (Syn_Inst, Vhdl.Evaluation.Eval_Static_Expr (Expr), Typ);
          when Iir_Kind_Path_Name_Attribute
             | Iir_Kind_Instance_Name_Attribute =>
             declare

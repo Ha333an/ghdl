@@ -3093,6 +3093,8 @@ package body Vhdl.Sem_Names is
             | Iir_Kind_Selected_Element
             | Iir_Kind_Attribute_Value
             | Iir_Kind_Simple_Name_Attribute
+            | Iir_Kind_Path_Name_Attribute
+            | Iir_Kind_Instance_Name_Attribute
             | Iir_Kind_Function_Call =>
             Add_Result (Res, Sem_As_Indexed_Or_Slice_Name (Prefix, True));
 

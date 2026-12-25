@@ -379,6 +379,15 @@ package body Synth.Vhdl_Stmts is
                Dest_Off := No_Value_Offsets;
             end;
 
+         when Iir_Kind_Simple_Name_Attribute
+           | Iir_Kind_Path_Name_Attribute
+           | Iir_Kind_Instance_Name_Attribute =>
+            --  The subtype may be anonymous.
+            Dest_Base := Synth_Expression_With_Basetype (Syn_Inst, Pfx);
+            Dest_Typ := Dest_Base.Typ;
+            Dest_Off := (0, 0);
+            Dest_Dyn := No_Dyn_Name;
+
          when Iir_Kind_Function_Call
            | Iir_Kind_Image_Attribute =>
             Dest_Base := Synth_Expression (Syn_Inst, Pfx);
