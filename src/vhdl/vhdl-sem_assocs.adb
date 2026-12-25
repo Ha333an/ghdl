@@ -2242,6 +2242,16 @@ package body Vhdl.Sem_Assocs is
            (Get_Identifier (Inter), Loc, False, False);
       else
          Res := Get_Named_Entity (Default);
+         if not Is_Error (Res)
+           and then (Get_Kind (Res)
+                       in Iir_Kinds_Interface_Subprogram_Declaration)
+           and then Get_Parent (Res) = Get_Parent (Inter)
+           and then Get_Associated_Subprogram (Res) /= Null_Iir
+         then
+            --  The default is a previous interface subprogram of the same
+            --  interface list: use the subprogram associated to it.
+            Res := Get_Associated_Subprogram (Res);
+         end if;
       end if;
       if Is_Error (Res) then
          return Null_Iir;
@@ -2251,6 +2261,7 @@ package body Vhdl.Sem_Assocs is
          return Null_Iir;
       end if;
       Sem_Decls.Mark_Subprogram_Used (Res);
+      Set_Associated_Subprogram (Inter, Res);
       return Res;
    end Sem_Association_Subprogram_Open;
 
@@ -2299,6 +2310,10 @@ package body Vhdl.Sem_Assocs is
          Vhdl.Xrefs.Xref_Name (Actual);
 
          Sem_Decls.Mark_Subprogram_Used (Res);
+
+         --  Can be referenced by the default of the next interface
+         --  subprograms.  Cleared after the analysis of the associations.
+         Set_Associated_Subprogram (Inter, Res);
       end if;
    end Sem_Association_Subprogram;
 
