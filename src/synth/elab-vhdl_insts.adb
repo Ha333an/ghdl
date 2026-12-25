@@ -216,6 +216,7 @@ package body Elab.Vhdl_Insts is
 
             when Iir_Kind_Interface_Type_Declaration =>
                declare
+                  use Elab.Vhdl_Annotations;
                   Act : Node;
                   Act_Typ : Type_Acc;
                begin
@@ -232,6 +233,16 @@ package body Elab.Vhdl_Insts is
                        (Syn_Inst, Act);
                   end if;
                   Act_Typ := Unshare (Act_Typ, Instance_Pool);
+                  if Get_Kind (Get_Actual (Assoc))
+                    not in Iir_Kinds_Denoting_Name
+                    and then Get_Ann (Act) = null
+                  then
+                     --  For an anonymous subtype, the declarations of an
+                     --  expanded unit directly refer to the subtype.  Re-use
+                     --  the annotation of the interface type.
+                     Set_Ann
+                       (Act, Get_Ann (Get_Interface_Type_Definition (Inter)));
+                  end if;
                   Create_Interface_Type
                     (Sub_Inst, Get_Interface_Type_Definition (Inter),
                      Act_Typ, Act);
