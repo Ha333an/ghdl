@@ -2255,6 +2255,33 @@ package body Vhdl.Sem_Specs is
          Error := True;
       end Error_Header;
 
+      --  Return true if port COMP_EL has the same mode view as ENT_EL.
+      function Is_Same_View (Ent_El : Iir; Comp_El : Iir) return Boolean
+      is
+         Ent_View, Comp_View : Iir;
+         Ent_Reversed, Comp_Reversed : Boolean;
+      begin
+         if Get_Kind (Comp_El) /= Iir_Kind_Interface_View_Declaration then
+            return False;
+         end if;
+         if Get_Mode_View_Indication (Ent_El) = Null_Iir
+           or else Get_Mode_View_Indication (Comp_El) = Null_Iir
+         then
+            --  Error.
+            return False;
+         end if;
+         Extract_Mode_View_Decl
+           (Get_Mode_View_Indication (Ent_El), Ent_View, Ent_Reversed);
+         Extract_Mode_View_Decl
+           (Get_Mode_View_Indication (Comp_El), Comp_View, Comp_Reversed);
+         return Ent_View = Comp_View
+           and then Ent_Reversed = Comp_Reversed
+           and then (Are_Nodes_Compatible (Ent_El, Comp_El) /= Not_Compatible
+                       or else Is_Default_Map_Same_Type
+                         (Get_Type (Ent_El), Get_Type (Comp_El),
+                          Get_Generic_Chain (Comp)));
+      end Is_Same_View;
+
       Res, Last : Iir;
       Comp_El, Ent_El : Iir;
       Assoc : Iir;
@@ -2346,8 +2373,23 @@ package body Vhdl.Sem_Specs is
               | Iir_Kind_Interface_File_Declaration =>
                raise Internal_Error;
             when Iir_Kind_Interface_View_Declaration =>
-               --  TODO
-               raise Internal_Error;
+               if Comp_El = Null_Iir then
+                  Report_Start_Group;
+                  Error_Header;
+                  Error_Msg_Sem (+Parent, "no association for %n", +Ent_El);
+                  Report_End_Group;
+               elsif not Is_Same_View (Ent_El, Comp_El) then
+                  Report_Start_Group;
+                  Error_Header;
+                  Error_Msg_Sem
+                    (+Parent, "%n declared at %l", (+Comp_El, +Comp_El));
+                  Error_Msg_Sem
+                    (+Parent, "doesn't have the same view as %n declared "
+                       & "at %l", (+Ent_El, +Ent_El));
+                  Report_End_Group;
+               else
+                  Assoc_Kind := Iir_Kind_Association_Element_By_Name;
+               end if;
             when Iir_Kind_Interface_Quantity_Declaration
               | Iir_Kind_Interface_Terminal_Declaration =>
                --  TODO

@@ -1272,6 +1272,11 @@ package body Synth.Vhdl_Decls is
          return;
       end if;
 
+      if Vt.Val.Kind = Value_Alias then
+         --  Port of a component.
+         return;
+      end if;
+
       Extract_Mode_View_Decl (Get_Name (Ind), View, Reversed);
 
       case Get_Kind (Ind) is

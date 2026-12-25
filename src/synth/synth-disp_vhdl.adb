@@ -899,11 +899,14 @@ package body Synth.Disp_Vhdl is
          El_Type := Get_Type (El);
          case Get_Kind (View_El) is
             when Iir_Kind_Simple_Mode_View_Element =>
-               Disp_Converter
-                 (New_Sname_Field (El_Id, Wname),
-                  View_Name & '.' & Name_Table.Image (El_Id),
-                  0, El_Type, El_Typ, True, True,
-                  (Get_Mode (View_El) /= Iir_In_Mode) xor Reversed);
+               --  An inout element is an alias of the port.
+               if Get_Mode (View_El) /= Iir_Inout_Mode then
+                  Disp_Converter
+                    (New_Sname_Field (El_Id, Wname),
+                     View_Name & '.' & Name_Table.Image (El_Id),
+                     0, El_Type, El_Typ, True, True,
+                     (Get_Mode (View_El) /= Iir_In_Mode) xor Reversed);
+               end if;
             when Iir_Kind_Record_Mode_View_Element =>
                declare
                   Sub_Ind : Node;

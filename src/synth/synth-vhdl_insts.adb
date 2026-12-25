@@ -1558,8 +1558,15 @@ package body Synth.Vhdl_Insts is
             N := Get_Net (Ctxt, Synth_Read_Memory
               (Act_Inst, Act_Base, Act_Typ, Act_Off.Net_Off,
                No_Dyn_Name, Assoc));
-            Inst_Input_Connect
-              (Syn_Inst, Inst, Input_Idx, Inter_Vt, N, Is_Flat);
+            if Pkind = Port_Inout and then Is_Flat then
+               Inst_Inout_Connect
+                 (Syn_Inst, Inst, Input_Idx, Inter_Vt, N);
+               Phi_Assign_Net
+                 (Ctxt, Get_Value_Wire (Act_Base.Val), N, Act_Off.Net_Off);
+            else
+               Inst_Input_Connect
+                 (Syn_Inst, Inst, Input_Idx, Inter_Vt, N, Is_Flat);
+            end if;
 
          when Port_Out =>
             Inst_Output_Connect
@@ -2321,19 +2328,42 @@ package body Synth.Vhdl_Insts is
                Val := Get_Value (Comp_Inst, Inter);
                Inter_Typ := Val.Typ;
 
-               case Mode_To_Port_Kind (Get_Mode (Inter)) is
-                  when Port_In
-                    | Port_Inout =>
-                     N := Synth_Input_Assoc
-                       (Syn_Inst, Assoc, Comp_Inst, Inter, Inter_Typ);
-                     Val := Create_Value_Net (N, Inter_Typ, Instance_Pool);
-                  when Port_Out =>
-                     Val := Create_Value_Wire
-                       (No_Wire_Id, Inter_Typ, Instance_Pool);
-                     Create_Component_Wire
-                       (Get_Build (Syn_Inst), Assoc_Inter, Val, Inst_Name,
-                        Assoc);
-               end case;
+               if Get_Kind (Inter) = Iir_Kind_Interface_View_Declaration then
+                  if (Get_Kind (Assoc)
+                        /= Iir_Kind_Association_Element_By_Name)
+                  then
+                     Synth.Errors.Error_Msg_Synth
+                       (Syn_Inst, Assoc,
+                        "individual association not handled for views");
+                     Release_Expr_Pool (Marker);
+                     return;
+                  end if;
+                  --  The port is just an alias of the actual.
+                  declare
+                     Act_Base : Valtyp;
+                     Act_Typ : Type_Acc;
+                     Act_Off : Value_Offsets;
+                  begin
+                     Synth_Object_Name (Syn_Inst, Get_Actual (Assoc),
+                                        Act_Base, Act_Typ, Act_Off);
+                     Val := Create_Value_Alias
+                       (Act_Base, Act_Off, Inter_Typ, Instance_Pool);
+                  end;
+               else
+                  case Mode_To_Port_Kind (Get_Mode (Inter)) is
+                     when Port_In
+                       | Port_Inout =>
+                        N := Synth_Input_Assoc
+                          (Syn_Inst, Assoc, Comp_Inst, Inter, Inter_Typ);
+                        Val := Create_Value_Net (N, Inter_Typ, Instance_Pool);
+                     when Port_Out =>
+                        Val := Create_Value_Wire
+                          (No_Wire_Id, Inter_Typ, Instance_Pool);
+                        Create_Component_Wire
+                          (Get_Build (Syn_Inst), Assoc_Inter, Val, Inst_Name,
+                           Assoc);
+                  end case;
+               end if;
                Replace_Signal (Comp_Inst, Assoc_Inter, Val);
             end if;
             Next_Association_Interface (Assoc, Assoc_Inter);
@@ -2426,7 +2456,10 @@ package body Synth.Vhdl_Insts is
             if Get_Whole_Association_Flag (Assoc) then
                Inter := Get_Association_Interface (Assoc, Assoc_Inter);
 
-               if Mode_To_Port_Kind (Get_Mode (Inter)) = Port_Out then
+               if Get_Kind (Inter) = Iir_Kind_Interface_View_Declaration then
+                  --  An alias, already connected.
+                  null;
+               elsif Mode_To_Port_Kind (Get_Mode (Inter)) = Port_Out then
                   O := Get_Value (Comp_Inst, Inter);
                   Port := Get_Net (Ctxt, O);
                   Synth_Output_Assoc
@@ -2878,10 +2911,12 @@ package body Synth.Vhdl_Insts is
             when Iir_Kind_Simple_Mode_View_Element =>
                Pkind := Mode_To_Port_Kind (Get_Mode (View_El), Reversed);
                case Pkind is
-                  when Port_In
-                    | Port_Inout =>
+                  when Port_In =>
                      Create_Input_Wire
                        (Syn_Inst, Self_Inst, Input_Idx, El_Val);
+                  when Port_Inout =>
+                     Create_Inout_Wire
+                       (Syn_Inst, Self_Inst, Loc, Input_Idx, El_Val);
                   when Port_Out =>
                      Create_Output_Wire
                        (Syn_Inst, Self_Inst, Loc, Output_Idx, El_Val);

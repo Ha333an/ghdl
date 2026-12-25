@@ -414,6 +414,8 @@ package body Vhdl.Sem_Stmts is
                      Reversed := Reversed xor Sub_Reversed;
                   end;
             end case;
+         when Iir_Kind_Object_Alias_Declaration =>
+            Extract_View_Target_Prefix (Get_Name (Name), Mode_Ind, Reversed);
          when others =>
             Error_Kind ("extract_view_target_prefix", Name);
       end case;
