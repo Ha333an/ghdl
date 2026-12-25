@@ -2134,6 +2134,8 @@ package body Simul.Vhdl_Simul is
             end;
          when N_True =>
             return True;
+         when N_False =>
+            return False;
          when N_EOS =>
             return Eos;
          when N_Not_Bool =>
