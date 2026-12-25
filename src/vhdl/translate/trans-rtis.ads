@@ -137,6 +137,7 @@ package Trans.Rtis is
    procedure Generate_Signal_Rti (Sig : Iir);
 
    --  Generate RTIs for subprogram body BOD.
+   --  Also for bodies of protected types.
    procedure Generate_Subprogram_Body (Bod : Iir);
 
    --  Generate RTI for LIB.  If PUBLIC is FALSE, only generate the

@@ -21,6 +21,7 @@ with Vhdl.Evaluation; use Vhdl.Evaluation;
 with Trans.Chap2;
 with Trans.Chap4;
 with Trans.Chap6;
+with Trans.Rtis;
 with Trans.Chap7;
 with Trans.Chap14;
 with Trans_Decls; use Trans_Decls;
@@ -1839,6 +1840,9 @@ package body Trans.Chap3 is
       Chap4.Translate_Declaration_Chain (Bod);
 
       Pop_Instance_Factory (Info.B.Prot_Scope'Unrestricted_Access);
+
+      --  Generate RTI for the types.
+      Rtis.Generate_Subprogram_Body (Bod);
 
       Pop_Identifier_Prefix (Mark);
    end Translate_Protected_Type_Body;

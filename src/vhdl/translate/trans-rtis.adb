@@ -2594,11 +2594,12 @@ package body Trans.Rtis is
             when Iir_Kind_Suspend_State_Declaration =>
                null;
             when Iir_Kind_Type_Declaration =>
-               --  FIXME: physicals ?
                declare
                   Def : constant Iir := Get_Type_Definition (Decl);
                begin
-                  if Get_Kind (Def) = Iir_Kind_Enumeration_Type_Definition then
+                  if Get_Kind (Def) = Iir_Kind_Enumeration_Type_Definition
+                    and then Get_Info (Def).Type_Rti = O_Dnode_Null
+                  then
                      Add_Rti_Node (Generate_Type_Decl (Decl, Def));
                   end if;
                end;
@@ -2624,18 +2625,42 @@ package body Trans.Rtis is
                --  FIXME: to be added (for foreign).
                null;
             when Iir_Kind_Function_Body
-               | Iir_Kind_Procedure_Body =>
+               | Iir_Kind_Procedure_Body
+               | Iir_Kind_Subprogram_Instantiation_Body =>
                null;
             when Iir_Kinds_Subprogram_Instantiation_Declaration =>
                null;
             when Iir_Kind_Anonymous_Type_Declaration =>
-               --  Handled in subtype declaration.
-               null;
+               --  The units of physical types are needed for the image and
+               --  value attributes.
+               declare
+                  Def  : constant Iir := Get_Type_Definition (Decl);
+                  Mark : Id_Mark_Type;
+                  Mark1 : Id_Mark_Type;
+                  Name : O_Dnode;
+               begin
+                  if Get_Kind (Def) = Iir_Kind_Physical_Type_Definition
+                    and then Get_Info (Def).Type_Rti = O_Dnode_Null
+                  then
+                     Push_Identifier_Prefix (Mark, Get_Identifier (Decl));
+                     Push_Identifier_Prefix (Mark1, "BT");
+                     if Global_Storage = O_Storage_External then
+                        Name := O_Dnode_Null;
+                     else
+                        Name := Generate_Type_Name (Def);
+                     end if;
+                     Generate_Physical_Type_Definition (Def, Name);
+                     Pop_Identifier_Prefix (Mark1);
+                     Pop_Identifier_Prefix (Mark);
+                  end if;
+               end;
             when Iir_Kind_Configuration_Specification
                | Iir_Kind_Attribute_Specification
                | Iir_Kind_Disconnection_Specification =>
                null;
             when Iir_Kind_Protected_Type_Body =>
+               --  RTIs for the types are generated when the body is
+               --  translated.
                null;
             when Iir_Kind_Non_Object_Alias_Declaration =>
                null;
@@ -2643,7 +2668,33 @@ package body Trans.Rtis is
                | Iir_Kind_Group_Declaration =>
                null;
             when Iir_Kind_Package_Declaration
-              | Iir_Kind_Package_Body =>
+              | Iir_Kind_Package_Instantiation_Declaration =>
+               if Get_Info (Decl) /= null then
+                  declare
+                     Mark : Id_Mark_Type;
+                  begin
+                     Push_Identifier_Prefix (Mark, Get_Identifier (Decl));
+                     Generate_Declaration_Chain_Depleted
+                       (Get_Declaration_Chain (Decl));
+                     Pop_Identifier_Prefix (Mark);
+                  end;
+               end if;
+            when Iir_Kind_Package_Body
+              | Iir_Kind_Package_Instantiation_Body =>
+               if Get_Info (Get_Package (Decl)) /= null then
+                  declare
+                     Mark : Id_Mark_Type;
+                     Mark1 : Id_Mark_Type;
+                  begin
+                     Push_Identifier_Prefix (Mark, Get_Identifier (Decl));
+                     Push_Identifier_Prefix (Mark1, "BODY");
+                     Generate_Declaration_Chain_Depleted
+                       (Get_Declaration_Chain (Decl));
+                     Pop_Identifier_Prefix (Mark1);
+                     Pop_Identifier_Prefix (Mark);
+                  end;
+               end if;
+            when Iir_Kind_Mode_View_Declaration =>
                null;
             when others =>
                Error_Kind ("rti.generate_declaration_chain_depleted", Decl);
@@ -2901,6 +2952,8 @@ package body Trans.Rtis is
                | Iir_Kind_Disconnection_Specification =>
                null;
             when Iir_Kind_Protected_Type_Body =>
+               --  RTIs for the types are generated when the body is
+               --  translated.
                null;
             when Iir_Kind_Non_Object_Alias_Declaration =>
                null;
@@ -2938,8 +2991,21 @@ package body Trans.Rtis is
                --  Only for the types.
                Generate_Package_Instance (Decl);
 
-            when Iir_Kind_Package_Instantiation_Body
-               | Iir_Kind_Interface_Function_Declaration
+            when Iir_Kind_Package_Instantiation_Body =>
+               --  Only for the types.
+               declare
+                  Mark : Id_Mark_Type;
+                  Mark1 : Id_Mark_Type;
+               begin
+                  Push_Identifier_Prefix (Mark, Get_Identifier (Decl));
+                  Push_Identifier_Prefix (Mark1, "BODY");
+                  Generate_Declaration_Chain_Depleted
+                    (Get_Declaration_Chain (Decl));
+                  Pop_Identifier_Prefix (Mark1);
+                  Pop_Identifier_Prefix (Mark);
+               end;
+
+            when Iir_Kind_Interface_Function_Declaration
                | Iir_Kind_Interface_Procedure_Declaration =>
                --  FIXME: todo
                null;
