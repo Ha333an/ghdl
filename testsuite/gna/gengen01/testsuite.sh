@@ -3,7 +3,7 @@
 . ../../testenv.sh
 
 GHDL_STD_FLAGS=--std=08
-for t in gc; do
+for t in gc gs4; do
   analyze gengen01_$t.vhdl
   elab_simulate gengen01_$t
   if "$GHDL" --version | grep -q "JIT code generator"; then

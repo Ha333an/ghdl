@@ -569,18 +569,26 @@ package body Vhdl.Sem_Inst is
                   --  This is a forward reference.  Not yet solved.
                   Set_Subprogram_Body (Res, Null_Iir);
 
+               when Field_Instance_Subprogram_Body =>
+                  --  Likewise: set by the instantiated body.
+                  null;
+
                when Field_Subprogram_Specification =>
                   --  Resolve it.
                   Instantiate_Iir_Field (Res, N, F);
 
                   --  Set body.
-                  pragma Assert (Kind_In (Res, Iir_Kind_Procedure_Body,
-                                          Iir_Kind_Function_Body));
                   declare
                      Spec : constant Iir := Get_Subprogram_Specification (Res);
                   begin
-                     pragma Assert (Get_Subprogram_Body (Spec) = Null_Iir);
-                     Set_Subprogram_Body (Spec, Res);
+                     if Kind = Iir_Kind_Subprogram_Instantiation_Body then
+                        Set_Instance_Subprogram_Body (Spec, Res);
+                     else
+                        pragma Assert (Kind_In (Res, Iir_Kind_Procedure_Body,
+                                                Iir_Kind_Function_Body));
+                        pragma Assert (Get_Subprogram_Body (Spec) = Null_Iir);
+                        Set_Subprogram_Body (Spec, Res);
+                     end if;
                   end;
 
                when Field_Incomplete_Type_Ref_Chain =>
@@ -2036,7 +2044,7 @@ package body Vhdl.Sem_Inst is
       Orig : Iir;
    begin
       if Get_Kind (Spec) in Iir_Kinds_Subprogram_Instantiation_Declaration then
-         return Get_Instance_Subprogram_Body (Spec);
+         Res := Get_Instance_Subprogram_Body (Spec);
       else
          Res := Get_Subprogram_Body (Spec);
       end if;
