@@ -2085,30 +2085,23 @@ package body Synth.Vhdl_Insts is
       end case;
    end Replace_View_Signals;
 
-   --  When hierarchy is not kept.
-   procedure Synth_Flat_Instantiation_Statement
+   procedure Synth_Flat_Ports_Association
      (Syn_Inst : Synth_Instance_Acc;
-      Stmt : Node;
-      Assocs : Node;
       Sub_Inst : Synth_Instance_Acc;
-      Entity : Node;
-      Arch : Node)
+      Decl : Node;
+      Assocs : Node;
+      Loc : Node)
    is
-      Ctxt : constant Context_Acc := Get_Build (Syn_Inst);
+      Prev_Pool : constant Areapools.Areapool_Acc := Current_Pool;
       Inter : Node;
       Inter_Typ : Type_Acc;
       Val : Value_Acc;
       Name : Sname;
    begin
-      pragma Assert (Is_Expr_Pool_Empty);
-
-      Name := New_Sname_User (Get_Identifier (Stmt), Get_Sname (Syn_Inst));
-      Set_Extra (Sub_Inst, Syn_Inst, Name);
-
       --  There are already valtyp for ports (created during elab), but they
       --  are signals.  Convert ports valtyp to nets/wires.
-      Inter := Get_Port_Chain (Entity);
-      Current_Pool := Process_Pool'Access;
+      Inter := Get_Port_Chain (Decl);
+      Current_Pool := Instance_Pool;
       while Is_Valid (Inter) loop
          Inter_Typ := Get_Value (Sub_Inst, Inter).Typ;
          Name := New_Sname_User
@@ -2116,26 +2109,45 @@ package body Synth.Vhdl_Insts is
 
          if Get_Kind (Inter) = Iir_Kind_Interface_View_Declaration then
             Replace_View_Signals
-              (Syn_Inst, Get_Mode_View_Indication (Inter), Inter,
+              (Sub_Inst, Get_Mode_View_Indication (Inter), Inter,
                Inter_Typ, Name, Val);
          else
             Replace_Single_Signal
-              (Syn_Inst, Inter, Mode_To_Port_Kind (Get_Mode (Inter)),
-              Inter_Typ, Name, Val);
+              (Sub_Inst, Inter, Mode_To_Port_Kind (Get_Mode (Inter)),
+               Inter_Typ, Name, Val);
          end if;
          Replace_Signal (Sub_Inst, Inter, (Inter_Typ, Val));
          Inter := Get_Chain (Inter);
       end loop;
-      Current_Pool := Expr_Pool'Access;
+      Current_Pool := Prev_Pool;
 
       --  Connections.
       Push_Phi;
 
       Synth_Instantiate_Module_Ports
-        (Syn_Inst, No_Instance, Sub_Inst, Entity,
-         Get_Port_Map_Aspect_Chain (Assocs), True);
+        (Syn_Inst, No_Instance, Sub_Inst, Decl, Assocs, True);
 
-      Pop_And_Merge_Phi (Ctxt, Get_Location (Stmt));
+      Pop_And_Merge_Phi (Get_Build (Syn_Inst), Get_Location (Loc));
+   end Synth_Flat_Ports_Association;
+
+   --  When hierarchy is not kept.
+   procedure Synth_Flat_Instantiation_Statement
+     (Syn_Inst : Synth_Instance_Acc;
+      Stmt : Node;
+      Assocs : Node;
+      Sub_Inst : Synth_Instance_Acc;
+      Entity : Node;
+      Arch : Node) is
+   begin
+      pragma Assert (Is_Expr_Pool_Empty);
+
+      Set_Extra (Sub_Inst, Syn_Inst,
+                 New_Sname_User (Get_Identifier (Stmt),
+                                 Get_Sname (Syn_Inst)));
+
+      Synth_Flat_Ports_Association
+        (Syn_Inst, Sub_Inst, Entity, Get_Port_Map_Aspect_Chain (Assocs),
+         Stmt);
 
       Synth_Instance_Design (Sub_Inst, Entity, Arch);
    end Synth_Flat_Instantiation_Statement;

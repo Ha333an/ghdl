@@ -4761,6 +4761,7 @@ package body Synth.Vhdl_Stmts is
       Prev_Instance_Pool : constant Areapool_Acc := Instance_Pool;
       Blk_Inst : constant Synth_Instance_Acc :=
         Get_Sub_Instance (Syn_Inst, Blk);
+      Hdr : constant Node := Get_Block_Header (Blk);
       Decls_Chain : constant Node := Get_Declaration_Chain (Blk);
       Blk_Sname : Sname;
       M : Areapools.Mark_Type;
@@ -4770,6 +4771,11 @@ package body Synth.Vhdl_Stmts is
       Mark (M, Proc_Pool);
       Instance_Pool := Proc_Pool'Access;
 
+      if Hdr /= Null_Node then
+         Synth_Flat_Ports_Association
+           (Syn_Inst, Blk_Inst, Hdr, Get_Port_Map_Aspect_Chain (Hdr), Blk);
+      end if;
+
       Synth_Concurrent_Declarations (Blk_Inst, Decls_Chain, False);
       Synth_Concurrent_Statements
         (Blk_Inst, Get_Concurrent_Statement_Chain (Blk));
@@ -4777,6 +4783,9 @@ package body Synth.Vhdl_Stmts is
       Synth_Attribute_Values (Blk_Inst, Blk);
 
       Finalize_Declarations (Blk_Inst, Decls_Chain);
+      if Hdr /= Null_Node then
+         Finalize_Declarations (Blk_Inst, Get_Port_Chain (Hdr));
+      end if;
 
       Release (M, Proc_Pool);
       Instance_Pool := Prev_Instance_Pool;

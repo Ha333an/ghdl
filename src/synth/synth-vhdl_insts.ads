@@ -50,6 +50,16 @@ package Synth.Vhdl_Insts is
    procedure Synth_Component_Instantiation_Statement
      (Syn_Inst : Synth_Instance_Acc; Stmt : Node);
 
+   --  Replace the ports (signals created during elaboration) of DECL (an
+   --  entity or a block header) by nets or wires in SUB_INST and connect them
+   --  to the actuals of ASSOCS.
+   procedure Synth_Flat_Ports_Association
+     (Syn_Inst : Synth_Instance_Acc;
+      Sub_Inst : Synth_Instance_Acc;
+      Decl : Node;
+      Assocs : Node;
+      Loc : Node);
+
    type Synth_Foreign_Module_Acc is access
      function (Base : Base_Instance_Acc;
                M : Int32;
