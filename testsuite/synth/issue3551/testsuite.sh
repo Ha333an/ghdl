@@ -39,7 +39,10 @@ if ! grep -F '\ts:' ports.raw | grep -qF '"{a:0=4;v:4=1}"'; then
 fi
 
 synth --emit-layout ports.vhdl -e ports > syn_ports.vhdl
-analyze ports.vhdl syn_ports.vhdl
+# Direct simulation of generic types needs static elaboration.
+if ghdl_is_preelaboration; then
+  analyze ports.vhdl syn_ports.vhdl
+fi
 
 clean
 
