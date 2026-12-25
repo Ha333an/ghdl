@@ -17,7 +17,8 @@ check ()
 for t in conv1 aggr1 comp1 comp2 range1 indiv1 gpkg1 label1 attr1 const1 target1 aggr2 \
   label2 conf1 slice1 slice2 slice3 attr2 attr3 index1 \
   alias2 gpkg2 gsub1 acc1 wave1 vunit1 \
-  spec1 aggr3 unit1 subt1 attr4 gsub2 psl1; do
+  spec1 aggr3 unit1 subt1 attr4 gsub2 psl1 \
+  psl2 psl3 vunit2 gsub3 use1 wave2; do
   echo "$t: errors expected"
   if "$GHDL" -a $GHDL_STD_FLAGS $t.vhdl > $t.log 2>&1; then
     echo "failure expected"

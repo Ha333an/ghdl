@@ -2043,6 +2043,9 @@ package body Vhdl.Sem_Psl is
          end if;
          Unit := Get_Library_Unit (Unit);
          Set_Named_Entity (Name, Unit);
+      elsif Get_Kind (Name) not in Iir_Kinds_Denoting_Name then
+         Error_Msg_Sem (+Name, "name of a verification unit expected");
+         return;
       else
          Name := Sem_Names.Sem_Denoting_Name (Name);
          Unit := Get_Named_Entity (Name);

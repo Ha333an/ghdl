@@ -5474,7 +5474,8 @@ package body Vhdl.Sem_Expr is
               | Iir_Kind_Error =>
                return;
             when Iir_Kind_Type_Declaration
-              | Iir_Kind_Subtype_Declaration =>
+              | Iir_Kind_Subtype_Declaration
+              | Iir_Kinds_Subprogram_Declaration =>
                --  Not an expression, already reported.
                return;
             when others =>

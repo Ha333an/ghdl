@@ -3116,6 +3116,13 @@ package body Vhdl.Sem_Names is
       Actual : Iir;
       Actual_Expr : Iir;
    begin
+      if Get_Kind (Prefix_Name) in Iir_Kinds_Literal then
+         --  Can happen if the name is a PSL parameter.
+         Error_Msg_Sem (+Name, "a literal cannot be a prefix");
+         Set_Named_Entity (Name, Error_Mark);
+         return;
+      end if;
+
       --  The prefix is a function name, a type mark or an array.
       Sem_Name (Prefix_Name);
       Prefix := Get_Named_Entity (Prefix_Name);
@@ -3445,17 +3452,13 @@ package body Vhdl.Sem_Names is
                                             Spec => Prefix,
                                             Assoc_Chain => Null_Iir);
             Sem_As_Selected_By_All_Name (Prefix);
-         when Iir_Kind_Library_Declaration
-            | Iir_Kind_Package_Declaration
-            | Iir_Kind_Slice_Name =>
-            Error_Msg_Sem (+Name, "%n cannot be selected by all", +Prefix);
-            Set_Named_Entity (Name, Error_Mark);
-            return;
          when Iir_Kind_Error =>
             Set_Named_Entity (Name, Error_Mark);
             return;
          when others =>
-            Error_Kind ("sem_selected_by_all_name", Prefix);
+            Error_Msg_Sem (+Name, "%n cannot be selected by all", +Prefix);
+            Set_Named_Entity (Name, Error_Mark);
+            return;
       end case;
       if Res = Null_Iir then
          Error_Msg_Sem (+Name, "prefix type is not an access type");
@@ -5290,7 +5293,9 @@ package body Vhdl.Sem_Names is
             --  An error (to be diagnosticed by the caller).
             return Name;
          when others =>
-            Error_Kind ("sem_denoting_name", Res);
+            Error_Msg_Sem (+Name, "name does not denote a declaration");
+            Set_Named_Entity (Name, Create_Error_Name (Name));
+            return Name;
       end case;
    end Sem_Denoting_Name;
 

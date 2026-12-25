@@ -11078,10 +11078,15 @@ package body Vhdl.Parse is
       end if;
 
       if Current_Token = Tok_Severity then
-         --  Skip 'severity'
-         Scan;
+         if Get_Kind (Stmt) = Iir_Kind_Psl_Cover_Directive then
+            Error_Msg_Parse ("no severity allowed in a cover directive");
+            Resync_To_End_Of_Statement;
+         else
+            --  Skip 'severity'
+            Scan;
 
-         Set_Severity_Expression (Stmt, Parse_Expression);
+            Set_Severity_Expression (Stmt, Parse_Expression);
+         end if;
       end if;
 
       Vhdl.Scanner.Flag_Scan_In_Comment := False;
