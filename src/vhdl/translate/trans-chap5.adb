@@ -959,6 +959,7 @@ package body Trans.Chap5 is
       Assoc  : Iir;
       Formal : Iir;
       Inter : Iir;
+      Need_Temp : Boolean;
    begin
       Save_Map_Env (Actual_Env, Formal_Env.Scope_Ptr);
 
@@ -967,7 +968,22 @@ package body Trans.Chap5 is
       Inter := Get_Generic_Chain (Header);
       while Assoc /= Null_Iir loop
          Formal := Get_Association_Formal (Assoc, Inter);
-         Open_Temp;
+
+         --  An object allocated on the stack is released at the end of the
+         --  block created by the temporary region.  In that case, use the
+         --  region of the subprogram.
+         Need_Temp := True;
+         if Get_Kind (Formal) = Iir_Kind_Interface_Constant_Declaration
+           and then Get_Info (Formal) /= null
+           and then (Get_Alloc_Kind_For_Var (Get_Info (Formal).Object_Var)
+                       = Alloc_Stack)
+         then
+            Need_Temp := False;
+         end if;
+
+         if Need_Temp then
+            Open_Temp;
+         end if;
          case Get_Kind (Assoc) is
             when Iir_Kind_Association_Element_By_Expression =>
                declare
@@ -1103,7 +1119,9 @@ package body Trans.Chap5 is
             when others =>
                Error_Kind ("elab_generic_map_aspect(1)", Assoc);
          end case;
-         Close_Temp;
+         if Need_Temp then
+            Close_Temp;
+         end if;
          Next_Association_Interface (Assoc, Inter);
       end loop;
       Restore_Map_Env (Actual_Env);

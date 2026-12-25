@@ -161,8 +161,13 @@ package body Elab.Vhdl_Insts is
                            pragma Assert (Dyn = No_Dyn_Name);
                         end;
                      end if;
-                     Val := Synth_Expression_With_Type
-                       (Syn_Inst, Actual, Formal_Typ);
+                     if Formal_Typ = null then
+                        --  In case of error in the name of the formal.
+                        Val := No_Valtyp;
+                     else
+                        Val := Synth_Expression_With_Type
+                          (Syn_Inst, Actual, Formal_Typ);
+                     end if;
                   when Iir_Kind_Association_Element_By_Individual =>
                      Val.Typ := Synth_Subtype_Indication
                        (Syn_Inst, Get_Actual_Type (Assoc));
@@ -191,7 +196,7 @@ package body Elab.Vhdl_Insts is
                      Val.Typ := Unshare (Val.Typ, Global_Pool'Access);
                   end if;
                   Create_Object (Sub_Inst, Inter, Val);
-               else
+               elsif Val /= No_Valtyp then
                   --  Modify the generic.
                   Copy_Memory (Formal_Base.Val.Mem + Formal_Offs.Mem_Off,
                                Get_Memory (Val), Formal_Typ.Sz);

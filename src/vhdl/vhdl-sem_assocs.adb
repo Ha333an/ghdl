@@ -2272,6 +2272,43 @@ package body Vhdl.Sem_Assocs is
       end case;
    end Sem_Association_Subprogram_Check;
 
+   --  If SUBPRG is an implicit operator ("=" or "/=") of an interface type
+   --  which is already associated, return the corresponding operator of the
+   --  associated type.  Otherwise, return SUBPRG.
+   function Get_Associated_Implicit_Operator (Subprg : Iir; Loc : Iir)
+                                             return Iir
+   is
+      Inter : Iir;
+      Inter_Type : Iir;
+      Op : Iir;
+      Assoc : Iir;
+   begin
+      Inter := Get_Interface_Declaration_Chain (Subprg);
+      if Inter = Null_Iir then
+         return Subprg;
+      end if;
+      Inter_Type := Get_Type (Inter);
+      if Get_Kind (Inter_Type) /= Iir_Kind_Interface_Type_Definition
+        or else Get_Associated_Type (Inter_Type) = Null_Iir
+        or else Is_Error (Get_Associated_Type (Inter_Type))
+      then
+         return Subprg;
+      end if;
+
+      --  Associations are in the same order as the operators.
+      Op := Get_Interface_Type_Subprograms (Get_Type_Declarator (Inter_Type));
+      Assoc := Sem_Implicit_Operator_Association
+        (Get_Associated_Type (Inter_Type), Get_Location (Loc));
+      while Op /= Null_Iir and Assoc /= Null_Iir loop
+         if Op = Subprg then
+            return Get_Named_Entity (Get_Actual (Assoc));
+         end if;
+         Op := Get_Chain (Op);
+         Assoc := Get_Chain (Assoc);
+      end loop;
+      return Subprg;
+   end Get_Associated_Implicit_Operator;
+
    --  LRM08 6.5.6.2 Generic clauses
    --  - If the interface subprogram default is in the form of a box (<>)
    --    symbol, then there shall be a subprogram directly visible at the
@@ -2285,7 +2322,11 @@ package body Vhdl.Sem_Assocs is
       Default : constant Iir := Get_Default_Subprogram (Inter);
       Res : Iir;
    begin
-      if Get_Kind (Default) = Iir_Kind_Box_Name then
+      if Default = Null_Iir then
+         Error_Msg_Sem
+           (+Loc, "%n must be associated", +Inter);
+         return Null_Iir;
+      elsif Get_Kind (Default) = Iir_Kind_Box_Name then
          Res := Sem_Identifier_Name
            (Get_Identifier (Inter), Loc, False, False);
       else
@@ -2294,11 +2335,14 @@ package body Vhdl.Sem_Assocs is
            and then (Get_Kind (Res)
                        in Iir_Kinds_Interface_Subprogram_Declaration)
            and then Get_Parent (Res) = Get_Parent (Inter)
-           and then Get_Associated_Subprogram (Res) /= Null_Iir
          then
-            --  The default is a previous interface subprogram of the same
-            --  interface list: use the subprogram associated to it.
-            Res := Get_Associated_Subprogram (Res);
+            if Get_Associated_Subprogram (Res) /= Null_Iir then
+               --  The default is a previous interface subprogram of the same
+               --  interface list: use the subprogram associated to it.
+               Res := Get_Associated_Subprogram (Res);
+            else
+               Res := Get_Associated_Implicit_Operator (Res, Loc);
+            end if;
          end if;
       end if;
       if Is_Error (Res) then

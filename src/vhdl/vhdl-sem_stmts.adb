@@ -2410,6 +2410,7 @@ package body Vhdl.Sem_Stmts is
       Expr: Iir;
       Generic_Chain : Iir;
       Port_Chain : Iir;
+      Inter : Iir;
    begin
       --  LRM 10.1 Declarative region.
       --  7. A block statement.
@@ -2420,6 +2421,27 @@ package body Vhdl.Sem_Stmts is
       if Header /= Null_Iir then
          Generic_Chain := Get_Generic_Chain (Header);
          Sem_Interface_Chain (Generic_Chain, Generic_Interface_List);
+         Inter := Generic_Chain;
+         while Inter /= Null_Iir loop
+            case Get_Kind (Inter) is
+               when Iir_Kind_Interface_Type_Declaration =>
+                  Error_Msg_Sem
+                    (+Inter,
+                     "sorry, generic types of a block are not supported");
+               when Iir_Kinds_Interface_Subprogram_Declaration =>
+                  Error_Msg_Sem
+                    (+Inter,
+                     "sorry, generic subprograms of a block are not "
+                       & "supported");
+               when Iir_Kind_Interface_Package_Declaration =>
+                  Error_Msg_Sem
+                    (+Inter,
+                     "sorry, generic packages of a block are not supported");
+               when others =>
+                  null;
+            end case;
+            Inter := Get_Chain (Inter);
+         end loop;
          Port_Chain := Get_Port_Chain (Header);
          Sem_Interface_Chain (Port_Chain, Port_Interface_List);
 

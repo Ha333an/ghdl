@@ -2468,6 +2468,7 @@ package body Vhdl.Sem_Specs is
             if Assoc_Kind /= Iir_Kind_Association_Element_Open then
                Name := Build_Simple_Name (Comp_El, Comp_El);
                if Inter_Kind not in Iir_Kinds_Interface_Subprogram_Declaration
+                 and then Inter_Kind /= Iir_Kind_Interface_Package_Declaration
                then
                   Set_Type (Name, Get_Type (Comp_El));
                end if;

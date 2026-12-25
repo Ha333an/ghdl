@@ -483,6 +483,25 @@ package body Vhdl.Sem_Inst is
       end loop;
    end Instantiate_Attribute_Value_Chain;
 
+   --  Instantiate the subtype definitions which are actuals of CHAIN.
+   procedure Instantiate_Generic_Map_Subtypes (Chain : Iir)
+   is
+      Assoc : Iir;
+      Res : Iir;
+      pragma Unreferenced (Res);
+   begin
+      Assoc := Chain;
+      while Assoc /= Null_Iir loop
+         if Get_Kind (Assoc) = Iir_Kind_Association_Element_Type
+           and then (Get_Kind (Get_Actual (Assoc))
+                       in Iir_Kinds_Subtype_Definition)
+         then
+            Res := Instantiate_Iir (Get_Actual (Assoc), False);
+         end if;
+         Assoc := Get_Chain (Assoc);
+      end loop;
+   end Instantiate_Generic_Map_Subtypes;
+
    function Instantiate_Iir (N : Iir; Is_Ref : Boolean) return Iir
    is
       Res : Iir;
@@ -606,6 +625,18 @@ package body Vhdl.Sem_Inst is
                            Set_Incomplete_Type_Ref_Chain (Def, Res);
                         end if;
                      end;
+                  end if;
+
+               when Field_Actual =>
+                  if Kind = Iir_Kind_Association_Element_Type
+                    and then (Get_Kind (Get_Actual (N))
+                                in Iir_Kinds_Subtype_Definition)
+                    and then Get_Instance (Get_Actual (N)) /= Null_Iir
+                  then
+                     --  Already instantiated, see above.
+                     Set_Actual (Res, Get_Instance (Get_Actual (N)));
+                  else
+                     Instantiate_Iir_Field (Res, N, F);
                   end if;
 
                when Field_Designated_Type =>
@@ -733,6 +764,17 @@ package body Vhdl.Sem_Inst is
 
                when Field_Generic_Chain
                  | Field_Declaration_Chain =>
+                  if F = Field_Generic_Chain
+                    and then
+                    (Kind in Iir_Kinds_Subprogram_Instantiation_Declaration
+                       or else
+                       Kind = Iir_Kind_Package_Instantiation_Declaration)
+                  then
+                     --  The generics can refer to the subtypes declared by
+                     --  the generic map, so instantiate them first.
+                     Instantiate_Generic_Map_Subtypes
+                       (Get_Generic_Map_Aspect_Chain (N));
+                  end if;
                   if Kind = Iir_Kind_Package_Instantiation_Declaration then
                      declare
                         Prev_Instance_File : constant Source_File_Entry :=
@@ -943,7 +985,9 @@ package body Vhdl.Sem_Inst is
                   Instantiate_Iir_Chain
                     (Get_Interface_Declaration_Chain (Inter)));
                if Get_Kind (Res) = Iir_Kind_Interface_Function_Declaration then
-                  Set_Return_Type (Res, Get_Return_Type (Inter));
+                  Set_Return_Type
+                    (Res, Instantiate_Iir (Get_Return_Type (Inter), True));
+                  Set_Pure_Flag (Res, Get_Pure_Flag (Inter));
                end if;
                Sem_Utils.Compute_Subprogram_Hash (Res);
             when others =>
@@ -1004,6 +1048,23 @@ package body Vhdl.Sem_Inst is
       end loop;
       return Res;
    end Strip_Associated_Type;
+
+   --  Likewise for packages.
+   function Strip_Associated_Package (Pkg : Iir) return Iir
+   is
+      Res : Iir;
+      Assoc : Iir;
+   begin
+      Res := Pkg;
+      while Res /= Null_Iir
+        and then Get_Kind (Res) = Iir_Kind_Interface_Package_Declaration
+      loop
+         Assoc := Get_Associated_Package (Res);
+         exit when Assoc = Null_Iir;
+         Res := Assoc;
+      end loop;
+      return Res;
+   end Strip_Associated_Package;
 
    procedure Set_Instance_On_Chain (Chain : Iir; Inst_Chain : Iir);
    procedure Set_Instance_On_Iir_List (N : Iir_List; Inst : Iir_List);
@@ -1288,6 +1349,60 @@ package body Vhdl.Sem_Inst is
    --  references to the instance, so that any name designating an interface
    --  is substitued by the instance.
    --  INTER is the interface of the instantiated unit.
+   --  The type of a literal or of an aggregate comes from the formal.  If it
+   --  was instantiated with the formal, use the instance.
+   procedure Instantiate_Actual_Type (Actual : Iir)
+   is
+      Atype : Iir;
+      Inst_Type : Iir;
+      Assoc : Iir;
+   begin
+      if Actual = Null_Iir then
+         return;
+      end if;
+      case Get_Kind (Actual) is
+         when Iir_Kind_String_Literal8
+           | Iir_Kind_Aggregate =>
+            Atype := Get_Type (Actual);
+            if Atype = Null_Iir then
+               --  Sub-aggregate or error.
+               null;
+            else
+               Inst_Type := Get_Instance (Atype);
+               if Inst_Type /= Null_Iir then
+                  Set_Type (Actual, Inst_Type);
+               elsif Get_Kind (Atype) = Iir_Kind_Array_Subtype_Definition then
+                  --  The type is specific to the aggregate, but the type of
+                  --  the elements is the one of the formal.
+                  Inst_Type := Get_Instance (Get_Element_Subtype (Atype));
+                  if Inst_Type /= Null_Iir then
+                     Set_Element_Subtype (Atype, Inst_Type);
+                  end if;
+               end if;
+            end if;
+            if Get_Kind (Actual) = Iir_Kind_Aggregate then
+               Assoc := Get_Association_Choices_Chain (Actual);
+               while Assoc /= Null_Iir loop
+                  if not Get_Same_Alternative_Flag (Assoc) then
+                     Instantiate_Actual_Type (Get_Associated_Expr (Assoc));
+                  end if;
+                  Assoc := Get_Chain (Assoc);
+               end loop;
+            end if;
+         when Iir_Kind_Parenthesis_Expression =>
+            Atype := Get_Type (Actual);
+            if Atype /= Null_Iir then
+               Inst_Type := Get_Instance (Atype);
+               if Inst_Type /= Null_Iir then
+                  Set_Type (Actual, Inst_Type);
+               end if;
+            end if;
+            Instantiate_Actual_Type (Get_Expression (Actual));
+         when others =>
+            null;
+      end case;
+   end Instantiate_Actual_Type;
+
    procedure Set_Instance_On_Generic_Map (Assoc : Iir; Inter: Iir)
    is
       Orig_Inter : constant Iir := Get_Origin (Inter);
@@ -1313,6 +1428,10 @@ package body Vhdl.Sem_Inst is
                   end if;
                end if;
             end;
+            if Get_Kind (Assoc) = Iir_Kind_Association_Element_By_Expression
+            then
+               Instantiate_Actual_Type (Get_Actual (Assoc));
+            end if;
          when Iir_Kind_Interface_Package_Declaration =>
             --  INTER is an instantiation, without generic nor declaration
             --  chains.
@@ -1320,7 +1439,8 @@ package body Vhdl.Sem_Inst is
               (Get_Kind (Assoc) = Iir_Kind_Association_Element_Package);
             declare
                Sub_Inst : constant Iir :=
-                 Get_Named_Entity (Get_Actual (Assoc));
+                 Strip_Associated_Package
+                   (Get_Named_Entity (Get_Actual (Assoc)));
             begin
                --  Replace references of interface package to references
                --  to the actual package.
@@ -1625,6 +1745,25 @@ package body Vhdl.Sem_Inst is
       end if;
    end Instantiate_Package_Declaration;
 
+   --  Redirect references to the subtype indication of interface ORIG (and to
+   --  the subtypes of its elements) to the one of its instance INST.
+   procedure Instantiate_Subtype_Reference (Orig : Iir; Inst : Iir)
+   is
+      Orig_Ind : constant Iir := Get_Subtype_Indication (Orig);
+      Inst_Ind : constant Iir := Get_Subtype_Indication (Inst);
+   begin
+      if Orig_Ind = Null_Iir or else Inst_Ind = Null_Iir then
+         return;
+      end if;
+      if Get_Kind (Orig_Ind) in Iir_Kinds_Subtype_Definition
+        and then Get_Kind (Orig_Ind) = Get_Kind (Inst_Ind)
+      then
+         Set_Instance_On_Iir (Orig_Ind, Inst_Ind);
+      else
+         Set_Instance (Orig_Ind, Inst_Ind);
+      end if;
+   end Instantiate_Subtype_Reference;
+
    --  This procedure is called before instantiation of a package body or
    --  architecture body when there are type or suprogram interfaces.
    --
@@ -1700,12 +1839,17 @@ package body Vhdl.Sem_Inst is
                --  In the arch/body, references to interface object are
                --  redirected to  the instantiated interface objects
                --  (of the entity or package spec).
+               --  Also for the subtype indication, which can depend on other
+               --  generics.
                Set_Instance (Orig_El, Inter_El);
+               Instantiate_Subtype_Reference (Orig_El, Inter_El);
             when Iir_Kind_Interface_Package_Declaration =>
                --  Redirect references to the interface package to the actual
                --  package.
                Set_Instance_On_Interface_Package
-                 (Orig_El, Get_Named_Entity (Get_Actual (Assoc_El)));
+                 (Orig_El,
+                  Strip_Associated_Package
+                    (Get_Named_Entity (Get_Actual (Assoc_El))));
             when Iir_Kind_Interface_Variable_Declaration
               | Iir_Kind_Interface_File_Declaration
               | Iir_Kind_Interface_Signal_Declaration
@@ -1734,8 +1878,7 @@ package body Vhdl.Sem_Inst is
       Inst_El := Get_Interface_Declaration_Chain (Inst_Parent);
       while Is_Valid (Orig_El) loop
          Set_Instance (Orig_El, Inst_El);
-         Set_Instance (Get_Subtype_Indication (Orig_El),
-                       Get_Subtype_Indication (Inst_El));
+         Instantiate_Subtype_Reference (Orig_El, Inst_El);
          Orig_El := Get_Chain (Orig_El);
          Inst_El := Get_Chain (Inst_El);
       end loop;
