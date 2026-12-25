@@ -106,6 +106,10 @@ package body Elab.Vhdl_Decls is
       Obj_Typ : Type_Acc;
    begin
       Obj_Typ := Elab_Declaration_Type (Syn_Inst, Decl);
+      if Obj_Typ = null then
+         --  There was an error in the type declaration.
+         raise Elab.Vhdl_Errors.Elaboration_Error;
+      end if;
 
       Create_Signal (Syn_Inst, Decl, Obj_Typ);
    end Elab_Signal_Declaration;
