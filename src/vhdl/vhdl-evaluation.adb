@@ -3511,17 +3511,33 @@ package body Vhdl.Evaluation is
       Aggr_Bounds : Iir;
       Aggr : Iir;
       Cur_Pos : Int64;
+      Str_Pos : Iir_Index32;
       Res : Iir;
    begin
       Aggr := Prefix;
 
       for Dim in Flist_First .. Flist_Last (Indexes) loop
          Idx := Get_Nth_Element (Indexes, Dim);
+         Aggr_Bounds := Eval_Static_Range
+           (Get_Nth_Element (Indexes_Type, Dim));
+
+         if Get_Kind (Aggr) = Iir_Kind_String_Literal8 then
+            --  A string as the last dimension of a multi-dimensional
+            --  aggregate.
+            pragma Assert (Dim = Flist_Last (Indexes));
+            Str_Pos := Eval_Pos_In_Range (Aggr_Bounds, Idx);
+            if Str_Pos >= Iir_Index32 (Get_String_Length (Aggr)) then
+               --  Incorrect length, an error has been reported.
+               return Build_Overflow (Expr);
+            end if;
+            return Build_Enumeration_Constant
+              (Iir_Index32 (Str_Table.Element_String8
+                              (Get_String8_Id (Aggr), Int32 (Str_Pos + 1))),
+               Expr);
+         end if;
 
          --  Find Idx in choices.
          Assoc := Get_Association_Choices_Chain (Aggr);
-         Aggr_Bounds := Eval_Static_Range
-           (Get_Nth_Element (Indexes_Type, Dim));
          Cur_Pos := Eval_Pos (Eval_Discrete_Range_Left (Aggr_Bounds));
          Assoc_Expr := Null_Iir;
          loop
