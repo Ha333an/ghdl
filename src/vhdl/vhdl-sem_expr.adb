@@ -4281,8 +4281,22 @@ package body Vhdl.Sem_Expr is
             end if;
 
          when Iir_Kind_String_Literal8 =>
-            Len := Sem_String_Literal
-              (Aggr, Get_Base_Type (Get_Element_Subtype (A_Type)));
+            declare
+               El_Type : constant Iir :=
+                 Get_Base_Type (Get_Element_Subtype (A_Type));
+            begin
+               if Get_Kind (El_Type) /= Iir_Kind_Enumeration_Type_Definition
+               then
+                  if not Is_Error (El_Type) then
+                     Error_Msg_Sem
+                       (+Aggr, "string literal not allowed as %n is not a"
+                          & " character type", +El_Type);
+                  end if;
+                  Infos (Dim).Error := True;
+                  return;
+               end if;
+               Len := Sem_String_Literal (Aggr, El_Type);
+            end;
             Assoc_Chain := Null_Iir;
             Info.Min_Length := Integer'Max (Info.Min_Length, Len);
             Is_Positional := True;

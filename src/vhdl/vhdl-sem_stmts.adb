@@ -682,6 +682,13 @@ package body Vhdl.Sem_Stmts is
             Sig_Type := Get_Type (Target);
             Sem_Types.Set_Type_Has_Signal (Sig_Type);
          end if;
+      else
+         Target := Get_Target (Stmt);
+         if Get_Type (Target) /= Null_Iir then
+            --  The target was partially analyzed (its type was an overload
+            --  list, which has been freed).
+            Set_Type (Target, Error_Type);
+         end if;
       end if;
 
       Expr := Get_Reject_Time_Expression (Stmt);
@@ -846,6 +853,10 @@ package body Vhdl.Sem_Stmts is
       end if;
 
       Targ_Type := Get_Type (Get_Target (Assign_Stmt));
+      if Targ_Type = Null_Iir then
+         --  Error in the target.
+         return;
+      end if;
 
       We := Waveform_Chain;
       while We /= Null_Iir loop

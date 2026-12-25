@@ -918,7 +918,10 @@ package body Vhdl.Sem_Assocs is
          then
             --  A final association.
             pragma Assert
-              (Get_Kind (Sub) = Iir_Kind_Association_Element_By_Expression);
+              (Get_Kind (Sub) = Iir_Kind_Association_Element_By_Expression
+                 or else Get_Kind (Sub) = Iir_Kind_Association_Element_By_Name
+                 or else Get_Kind (Sub) = Iir_Kind_Association_Element_Open
+                 or else Last);
             Error_Msg_Sem
               (+Formal, "individual association of %n"
                  & " conflicts with that at %l",
