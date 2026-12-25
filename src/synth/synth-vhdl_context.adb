@@ -135,6 +135,16 @@ package body Synth.Vhdl_Context is
       return Extra_Tables.Table (Get_Instance_Id (Inst)).Base.Cur_Module;
    end Get_Instance_Module;
 
+   function Is_Same_Module (L, R : Synth_Instance_Acc) return Boolean
+   is
+      Lb : constant Base_Instance_Acc :=
+        Extra_Tables.Table (Get_Instance_Id (L)).Base;
+      Rb : constant Base_Instance_Acc :=
+        Extra_Tables.Table (Get_Instance_Id (R)).Base;
+   begin
+      return Lb = null or else Rb = null or else Lb = Rb;
+   end Is_Same_Module;
+
    function Get_Top_Module (Inst : Synth_Instance_Acc) return Module is
    begin
       return Extra_Tables.Table (Get_Instance_Id (Inst)).Base.Top_Module;

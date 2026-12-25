@@ -3025,11 +3025,17 @@ package body Synth.Vhdl_Insts is
       use Insts_Interning;
       Idx : Index_Type;
    begin
+      Is_Synthesizing := True;
       Idx := Next_Synth_Instance;
       while Idx <= Last_Index loop
          Synth_Instance (Get_By_Index (Idx));
          Idx := Idx + 1;
       end loop;
       Next_Synth_Instance := Last_Index + 1;
+      Is_Synthesizing := False;
+   exception
+      when others =>
+         Is_Synthesizing := False;
+         raise;
    end Synth_All_Instances;
 end Synth.Vhdl_Insts;

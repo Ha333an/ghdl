@@ -42,6 +42,7 @@ with PSL.Subsets;
 with PSL.Rewrites;
 with PSL.NFAs;
 
+with Elab.Vhdl_Annotations; use Elab.Vhdl_Annotations;
 with Elab.Memtype; use Elab.Memtype;
 with Elab.Vhdl_Heap;
 with Elab.Vhdl_Prot;
@@ -81,6 +82,11 @@ package body Synth.Vhdl_Stmts is
 
    Proc_Pool : aliased Areapools.Areapool;
 
+   --  Number of nested subprogram calls, to detect infinite recursions (which
+   --  are common when the end condition is not static).
+   Max_Call_Depth : constant Natural := 2500;
+   Call_Depth : Natural := 0;
+
    function Synth_Waveform (Syn_Inst : Synth_Instance_Acc;
                             Wf : Node;
                             Targ_Type : Type_Acc) return Valtyp
@@ -108,6 +114,19 @@ package body Synth.Vhdl_Stmts is
          return Res;
       end if;
    end Synth_Waveform;
+
+   --  Return True if signal or variable OBJ belongs to a different module than
+   --  the one being synthesized for INST.
+   function Is_From_Another_Module (Inst : Synth_Instance_Acc; Obj : Node)
+                                   return Boolean
+   is
+      Scope : constant Sim_Info_Acc := Get_Ann (Obj).Scope;
+   begin
+      return Is_Synthesizing
+        and then Scope.Kind = Kind_Block
+        and then not Is_Same_Module
+                       (Get_Instance_By_Scope (Inst, Scope), Inst);
+   end Is_From_Another_Module;
 
    procedure Synth_Object_Indexed_Name (Syn_Inst : Synth_Instance_Acc;
                                         Pfx : Node;
@@ -265,6 +284,18 @@ package body Synth.Vhdl_Stmts is
             raise Elab.Vhdl_Errors.Elaboration_Error;
          end if;
 
+         if not Flags.Flag_Simulation
+           and then Get_Kind (Pfx) in Iir_Kind_Signal_Declaration
+             | Iir_Kind_Interface_Signal_Declaration
+             | Iir_Kind_Variable_Declaration
+           and then Is_From_Another_Module (Inst, Pfx)
+         then
+            --  Through a subprogram associated to a generic.
+            Error_Msg_Synth
+              (Syn_Inst, Pfx, "%n cannot be used in another instance", +Pfx);
+            raise Elab.Vhdl_Errors.Elaboration_Error;
+         end if;
+
          Dest_Dyn := No_Dyn_Name;
          Dest_Typ := Targ.Typ;
 
@@ -367,6 +398,10 @@ package body Synth.Vhdl_Stmts is
             begin
                Synth_Object_Name
                  (Syn_Inst, Get_Prefix (Pfx), Dest_Base, Dest_Typ, Dest_Off);
+               if Dest_Base = No_Valtyp then
+                  Dest_Dyn := No_Dyn_Name;
+                  return;
+               end if;
                Acc := (Dest_Typ, Dest_Base.Val.Mem + Dest_Off.Mem_Off);
                Idx := Read_Access (Acc);
                if Idx = Null_Heap_Slot then
@@ -802,6 +837,10 @@ package body Synth.Vhdl_Stmts is
             end if;
             Phi_Assign_Net (Ctxt, W, Get_Net (Ctxt, V), Off.Net_Off);
          end if;
+      elsif Targ.Val.Kind /= Value_Memory then
+         --  For example a signal of an instance (through an external name).
+         Error_Msg_Synth (Syn_Inst, Loc, "cannot assign this object");
+         return;
       else
          if not Is_Static (V.Val) then
             --  In a process which is executed only once.
@@ -1033,6 +1072,7 @@ package body Synth.Vhdl_Stmts is
       Targ := Synth_Target (Syn_Inst, Get_Target (Stmt));
       if Targ.Targ_Type = null then
          --  Return now in case of error.
+         Release_Expr_Pool (Marker);
          return;
       end if;
       Cwf := Get_Conditional_Waveform_Chain (Stmt);
@@ -1065,7 +1105,12 @@ package body Synth.Vhdl_Stmts is
             Push_Phi;
             Pop_Phi (Phi_False);
 
-            Cond_Net := Get_Net (Ctxt, Cond_Val);
+            if Cond_Val = No_Valtyp then
+               Set_Error (Syn_Inst);
+               Cond_Net := Build_Const_UB32 (Ctxt, 0, 1);
+            else
+               Cond_Net := Get_Net (Ctxt, Cond_Val);
+            end if;
             Merge_Phis
               (Ctxt, Cond_Net, Phi_True, Phi_False, Get_Location (Stmt));
          end;
@@ -1351,14 +1396,16 @@ package body Synth.Vhdl_Stmts is
 
    --  True if choice expression V should be ignored (because it contains
    --  a metavalue like 'Z').
-   function Ignore_Choice_Expression (V : Valtyp; Loc : Node) return Boolean is
+   function Ignore_Choice_Expression (V : Valtyp; Loc : Node) return Boolean
+   is
+      Mem : constant Memory_Ptr := Get_Memory (V);
    begin
       case V.Typ.Kind is
          when Type_Bit =>
             return False;
          when Type_Logic =>
             if V.Typ = Logic_Type then
-               return Ignore_Choice_Logic (Read_U8 (V.Val.Mem), Loc);
+               return Ignore_Choice_Logic (Read_U8 (Mem), Loc);
             else
                return False;
             end if;
@@ -1367,7 +1414,7 @@ package body Synth.Vhdl_Stmts is
          when Type_Vector =>
             if V.Typ.Arr_El = Logic_Type then
                for I in 1 .. Size_Type (V.Typ.Abound.Len) loop
-                  if Ignore_Choice_Logic (Read_U8 (V.Val.Mem + (I - 1)), Loc)
+                  if Ignore_Choice_Logic (Read_U8 (Mem + (I - 1)), Loc)
                   then
                      return True;
                   end if;
@@ -2082,7 +2129,7 @@ package body Synth.Vhdl_Stmts is
          when Iir_Kind_Selected_Variable_Assignment_Statement =>
             Assoc := Get_Associated_Expr (Choice);
             Val := Synth_Expression_With_Type
-              (Syn_Inst, Assoc, Targ_Type);
+              (Syn_Inst, Assoc, Targ.Targ_Type);
          when others => raise Internal_Error;
       end case;
       return Val;
@@ -2121,9 +2168,19 @@ package body Synth.Vhdl_Stmts is
       Mark_Expr_Pool (Marker);
       Targ := Synth_Target (Syn_Inst, Get_Target (Stmt));
       Targ_Type := Targ.Targ_Type;
+      if Targ_Type = null then
+         Set_Error (Syn_Inst);
+         Release_Expr_Pool (Marker);
+         return;
+      end if;
 
       --  Create a net for the expression.
       Sel := Synth_Expression_With_Basetype (Syn_Inst, Expr);
+      if Sel = No_Valtyp then
+         Set_Error (Syn_Inst);
+         Release_Expr_Pool (Marker);
+         return;
+      end if;
 
       if Is_Static (Sel.Val) then
          declare
@@ -3211,6 +3268,9 @@ package body Synth.Vhdl_Stmts is
             end;
          when others => Error_Kind ("synth_association_conversion", Func);
       end case;
+      if Res = No_Valtyp then
+         return No_Valtyp;
+      end if;
       Res := Synth.Vhdl_Expr.Synth_Subtype_Conversion
         (Inst, Res, Res_Typ, False, Func);
       return Res;
@@ -3359,6 +3419,42 @@ package body Synth.Vhdl_Stmts is
            (Syn_Inst, Call, "cannot synthesize FOREIGN %n", +Imp);
          return No_Valtyp;
       end if;
+
+      if Is_Func then
+         Ret_Typ := Get_Subtype_Object (Syn_Inst, Get_Return_Type (Imp));
+         if Ret_Typ.Wkind /= Wkind_Net then
+            Error_Msg_Synth
+              (Syn_Inst, Call, "result of %n is not synthesizable", +Imp);
+            Set_Error (Sub_Inst);
+            return No_Valtyp;
+         end if;
+      end if;
+
+      --  Variables of access type cannot be passed.
+      declare
+         Iterator : Association_Iterator;
+         Inter : Node;
+         Assoc : Node;
+         Typ : Type_Acc;
+      begin
+         Association_Iterate_Init (Iterator, Init);
+         loop
+            Association_Iterate_Next (Iterator, Inter, Assoc);
+            exit when Inter = Null_Node;
+            if Get_Kind (Inter) = Iir_Kind_Interface_Variable_Declaration
+              and then Get_Mode (Inter) in Iir_Out_Modes
+            then
+               Typ := Get_Value (Sub_Inst, Inter).Typ;
+               if Typ.Wkind /= Wkind_Net then
+                  Error_Msg_Synth
+                    (Syn_Inst, Call,
+                     "%n of the call is not synthesizable", +Inter);
+                  Set_Error (Sub_Inst);
+                  return No_Valtyp;
+               end if;
+            end if;
+         end loop;
+      end;
 
       Mark (Wire_Mark);
       C := (Mode => Mode_Dynamic,
@@ -3604,12 +3700,23 @@ package body Synth.Vhdl_Stmts is
       Ctxt : constant Context_Acc := Get_Build (Syn_Inst);
       Is_Func : constant Boolean := Is_Function_Declaration (Imp);
       Bod : constant Node := Vhdl.Sem_Inst.Get_Subprogram_Body_Origin (Imp);
+      Last_Obj : constant Object_Slot_Type := Get_Last_Object (Syn_Inst);
       Obj : Node;
       Area_Mark : Areapools.Mark_Type;
       Ret_Typ : Type_Acc;
       Res : Valtyp;
       Sub_Inst : Synth_Instance_Acc;
    begin
+      if not Flags.Flag_Simulation then
+         if Call_Depth >= Max_Call_Depth then
+            Error_Msg_Synth
+              (Syn_Inst, Call, "too many nested calls of %n", +Imp);
+            Set_Error (Syn_Inst);
+            return No_Valtyp;
+         end if;
+         Call_Depth := Call_Depth + 1;
+      end if;
+
       Areapools.Mark (Area_Mark, Instance_Pool.all);
 
       case Get_Kind (Call) is
@@ -3665,6 +3772,8 @@ package body Synth.Vhdl_Stmts is
       --  Propagate error.
       if Is_Error (Sub_Inst) then
          Set_Error (Syn_Inst);
+         --  The actuals may not have been copied back.
+         Destroy_Last_Objects (Syn_Inst, Last_Obj);
       end if;
 
       if Elab.Debugger.Flag_Need_Debug then
@@ -3680,6 +3789,10 @@ package body Synth.Vhdl_Stmts is
       end if;
 
       Areapools.Release (Area_Mark, Instance_Pool.all);
+
+      if not Flags.Flag_Simulation then
+         Call_Depth := Call_Depth - 1;
+      end if;
 
       return Res;
    end Synth_Subprogram_Call;
@@ -3733,6 +3846,7 @@ package body Synth.Vhdl_Stmts is
       Inter_Chain : constant Node := Get_Interface_Declaration_Chain (Imp);
       Init : constant Association_Iterator_Init :=
         Association_Iterator_Build (Inter_Chain, Assoc_Chain);
+      Last_Obj : constant Object_Slot_Type := Get_Last_Object (Syn_Inst);
       Area_Mark : Areapools.Mark_Type;
       Sub_Inst : Synth_Instance_Acc;
    begin
@@ -3753,6 +3867,8 @@ package body Synth.Vhdl_Stmts is
       --  Propagate error.
       if Is_Error (Sub_Inst) then
          Set_Error (Syn_Inst);
+         --  The actuals may not have been copied back.
+         Destroy_Last_Objects (Syn_Inst, Last_Obj);
       end if;
 
       Free_Instance (Sub_Inst);
@@ -4115,7 +4231,13 @@ package body Synth.Vhdl_Stmts is
             Release_Expr_Pool (Marker);
             return;
          end if;
-         pragma Assert (Is_Static_Val (Cond_Val.Val));
+         if not Is_Static_Val (Cond_Val.Val) then
+            Error_Msg_Synth
+              (C.Inst, Cond, "condition of exit or next must be static");
+            Set_Error (C.Inst);
+            Release_Expr_Pool (Marker);
+            return;
+         end if;
          if Get_Static_Discrete (Cond_Val) = 0 then
             --  Not executed.
             Release_Expr_Pool (Marker);
@@ -4300,6 +4422,11 @@ package body Synth.Vhdl_Stmts is
          if Cond /= Null_Node then
             Mark_Expr_Pool (Marker);
             Val := Synth_Expression_With_Type (C.Inst, Cond, Boolean_Type);
+            if Val = No_Valtyp then
+               Set_Error (C.Inst);
+               Release_Expr_Pool (Marker);
+               exit;
+            end if;
             if not Is_Static (Val.Val) then
                Error_Msg_Synth (C.Inst, Cond, "loop condition must be static");
                Release_Expr_Pool (Marker);
@@ -4353,8 +4480,17 @@ package body Synth.Vhdl_Stmts is
          if Cond /= Null_Node then
             Mark_Expr_Pool (Marker);
             Val := Synth_Expression_With_Type (C.Inst, Cond, Boolean_Type);
-            exit when Val = No_Valtyp;
-            pragma Assert (Is_Static (Val.Val));
+            if Val = No_Valtyp then
+               Set_Error (C.Inst);
+               Release_Expr_Pool (Marker);
+               exit;
+            end if;
+            if not Is_Static (Val.Val) then
+               Error_Msg_Synth (C.Inst, Cond, "loop condition must be static");
+               Set_Error (C.Inst);
+               Release_Expr_Pool (Marker);
+               exit;
+            end if;
             Cv := Read_Discrete (Val) = 0;
             Release_Expr_Pool (Marker);
             exit when Cv;
@@ -4921,6 +5057,7 @@ package body Synth.Vhdl_Stmts is
 
          Synth_Sequential_Statement (C, Stmt, Stop);
          pragma Assert (not Stop);
+         exit when Is_Error (C.Inst);
 
          Stmt := Get_Chain (Stmt);
       end loop;
@@ -4963,6 +5100,11 @@ package body Synth.Vhdl_Stmts is
          return;
       end if;
       Cond_Val := Synth_Expression (C.Inst, Cond);
+      if Cond_Val = No_Valtyp then
+         Set_Error (C.Inst);
+         Release_Expr_Pool (Marker);
+         return;
+      end if;
 
       Push_Phi;
       Synth_Sequential_Statements (C, Get_Chain (Stmt));

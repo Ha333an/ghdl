@@ -193,6 +193,13 @@ package Elab.Vhdl_Context is
    procedure Destroy_Marker
      (Syn_Inst : Synth_Instance_Acc; N : Node; Pool : Areapools.Areapool_Acc);
 
+   --  Get the slot of the last object of SYN_INST, and destroy all the objects
+   --  created after LAST.  To be used in case of error.
+   function Get_Last_Object (Syn_Inst : Synth_Instance_Acc)
+                            return Object_Slot_Type;
+   procedure Destroy_Last_Objects (Syn_Inst : Synth_Instance_Acc;
+                                   Last : Object_Slot_Type);
+
    type Destroy_Type is limited private;
    procedure Destroy_Init (D : out Destroy_Type;
                            Syn_Inst : Synth_Instance_Acc);

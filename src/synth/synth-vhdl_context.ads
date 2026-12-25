@@ -68,6 +68,13 @@ package Synth.Vhdl_Context is
 
    procedure Set_Gate (Inst : Synth_Instance_Acc; Gate : Instance);
 
+   --  Set while modules are synthesized (so after elaboration).
+   Is_Synthesizing : Boolean := False;
+
+   --  Return False if L and R are synthesized in different modules.  Valid
+   --  only when Is_Synthesizing is True.
+   function Is_Same_Module (L, R : Synth_Instance_Acc) return Boolean;
+
    function Get_Top_Module (Inst : Synth_Instance_Acc) return Module;
 
    function Get_Instance_Module (Inst : Synth_Instance_Acc) return Module;

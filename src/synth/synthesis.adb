@@ -27,6 +27,7 @@ with Netlists.Expands;
 with Elab.Vhdl_Values.Debug;
 pragma Unreferenced (Elab.Vhdl_Values.Debug);
 with Elab.Vhdl_Objtypes; use Elab.Vhdl_Objtypes;
+with Elab.Vhdl_Errors;
 
 with Synth.Vhdl_Insts; use Synth.Vhdl_Insts;
 with Synth.Verilog_Insts;
@@ -93,6 +94,11 @@ package body Synthesis is
       end if;
 
       return Base;
+   exception
+      when Elab.Vhdl_Errors.Elaboration_Error =>
+         --  The error message has been displayed.
+         pragma Assert (Errorout.Nbr_Errors > 0);
+         return null;
    end Synth_Design;
 
    procedure Instance_Passes (Ctxt : Context_Acc; M : Module)

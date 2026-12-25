@@ -2957,7 +2957,9 @@ package body Synth.Vhdl_Expr is
                V := Synth_Expression_With_Type (Syn_Inst, Param, Dtype);
                --  FIXME: to be generalized.  Not always as simple as a
                --  subtype conversion.
-               if Is_Static (V.Val) then
+               if V = No_Valtyp then
+                  return No_Valtyp;
+               elsif Is_Static (V.Val) then
                   Vi := Read_Discrete (V);
                   if not In_Range (Dtype.Drange, Vi) then
                      Error_Msg_Synth (Syn_Inst, Expr, "value out of range");
