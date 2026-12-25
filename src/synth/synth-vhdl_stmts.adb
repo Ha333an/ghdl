@@ -2360,7 +2360,28 @@ package body Synth.Vhdl_Stmts is
                if Is_Bounded_Type (Inter_Typ) then
                   Val := Create_Value_Default (Inter_Typ);
                else
-                  Val := Create_Value_Default (Info.Targ_Type);
+                  Conv := Get_Formal_Conversion (Assoc);
+                  if Conv /= Null_Node
+                    and then Get_Kind (Conv) = Iir_Kind_Function_Call
+                  then
+                     --  LRM08 5.3.2.2 Index constraints and discrete ranges
+                     --  The bounds are those of the operand of the
+                     --  conversion.
+                     Inter_Typ := Get_Subtype_Object
+                       (Caller_Inst,
+                        Get_Type (Get_Interface_Declaration_Chain
+                                    (Get_Resolved_Implementation
+                                       (Caller_Inst, Conv))));
+                     if not Is_Bounded_Type (Inter_Typ) then
+                        Error_Msg_Synth
+                          (Caller_Inst, Assoc,
+                           "cannot determine the bounds of %n", +Inter);
+                        return No_Valtyp;
+                     end if;
+                     Val := Create_Value_Default (Inter_Typ);
+                  else
+                     Val := Create_Value_Default (Info.Targ_Type);
+                  end if;
                end if;
             end if;
             Val.Typ := Unshare (Val.Typ, Instance_Pool);
@@ -3036,6 +3057,59 @@ package body Synth.Vhdl_Stmts is
          end if;
       end loop;
    end Synth_Subprogram_Association_Wires;
+
+   function Synth_Dynamic_Subprogram_Call (Syn_Inst : Synth_Instance_Acc;
+                                           Sub_Inst : Synth_Instance_Acc;
+                                           Call : Node;
+                                           Init : Association_Iterator_Init)
+                                          return Valtyp;
+
+   --  Synthesize conversion function call FUNC (whose implementation is IMP)
+   --  for the non-static value VAL.
+   function Synth_Dynamic_Conversion_Call (Inst : Synth_Instance_Acc;
+                                           Func : Node;
+                                           Imp : Node;
+                                           Val : Valtyp) return Valtyp
+   is
+      Bod : constant Node := Vhdl.Sem_Inst.Get_Subprogram_Body_Origin (Imp);
+      Inter : constant Node :=
+        Get_Interface_Declaration_Chain (Get_Subprogram_Specification (Bod));
+      Area_Mark : Areapools.Mark_Type;
+      Sub_Inst : Synth_Instance_Acc;
+      Arg : Valtyp;
+      Res : Valtyp;
+   begin
+      Areapools.Mark (Area_Mark, Instance_Pool.all);
+      Sub_Inst := Synth_Subprogram_Call_Instance (Inst, Func, Imp, Bod);
+      Set_Extra (Sub_Inst, Inst, New_Internal_Name (Get_Build (Inst)));
+
+      Arg := Synth_Subtype_Conversion
+        (Inst, Val, Get_Subtype_Object (Sub_Inst, Get_Type (Inter)),
+         False, Func);
+      if Arg = No_Valtyp then
+         Res := No_Valtyp;
+      else
+         Create_Object (Sub_Inst, Inter, Arg);
+         Res := Synth_Dynamic_Subprogram_Call
+           (Inst, Sub_Inst, Func,
+            Association_Iterator_Build (Inter, Null_Node));
+      end if;
+
+      if Is_Error (Sub_Inst) then
+         Set_Error (Inst);
+      end if;
+
+      Free_Instance (Sub_Inst);
+
+      if Res /= No_Valtyp then
+         --  The type can have been created in the function.
+         Res.Typ := Unshare_Type_Expr
+           (Res.Typ, Get_Subtype_Object (Inst, Get_Type (Imp)));
+      end if;
+
+      Areapools.Release (Area_Mark, Instance_Pool.all);
+      return Res;
+   end Synth_Dynamic_Conversion_Call;
 
    function Synth_Association_Conversion (Inst : Synth_Instance_Acc;
                                           Func : Node;

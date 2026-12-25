@@ -43,6 +43,14 @@ package Synth.Vhdl_Oper is
                                      Operand_Expr : Node;
                                      Expr : Node) return Valtyp;
 
+   --  Synthesize a call to the predefined (or known) function IMP.  R is
+   --  No_Valtyp for a function with one parameter.
+   --  Raise Use_Function_Body if the body must be used.
+   function Synth_Dynamic_Predefined_Call (Syn_Inst : Synth_Instance_Acc;
+                                           Imp : Node;
+                                           L, R : Valtyp;
+                                           Expr : Node) return Valtyp;
+
    function Create_Bounds_From_Length
      (Syn_Inst : Synth_Instance_Acc; Atype : Iir; Len : Iir_Index32)
      return Bound_Type;

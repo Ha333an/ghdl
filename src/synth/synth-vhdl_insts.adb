@@ -1087,7 +1087,9 @@ package body Synth.Vhdl_Insts is
    is
       Imp : constant Node := Get_Implementation (Conv);
    begin
-      if Get_Implicit_Definition (Imp) = Iir_Predefined_None then
+      if Get_Kind (Imp) = Iir_Kind_Function_Instantiation_Declaration
+        or else Get_Implicit_Definition (Imp) = Iir_Predefined_None
+      then
          --  This is an abuse, but it works like a user operator.
          return Synth_User_Operator (Syn_Inst, Actual, Null_Node, Conv);
       else
@@ -1272,6 +1274,29 @@ package body Synth.Vhdl_Insts is
       return Res_Net;
    end Synth_Input_Assoc;
 
+   --  Assign the port output VAL to the actual of ASSOC.
+   --  Handle conversions.
+   procedure Synth_Single_Output_Assoc (Syn_Inst : Synth_Instance_Acc;
+                                        Val : Valtyp;
+                                        Assoc : Node)
+   is
+      Conv : Node;
+      Res : Valtyp;
+   begin
+      Res := Val;
+      if Get_Kind (Assoc) = Iir_Kind_Association_Element_By_Name then
+         Conv := Get_Formal_Conversion (Assoc);
+         if Conv /= Null_Node then
+            Res := Synth_Association_Conversion
+              (Syn_Inst, Conv, Val,
+               Get_Subtype_Object (Syn_Inst, Get_Type (Conv)));
+         end if;
+      end if;
+      if Res /= No_Valtyp then
+         Synth_Assignment (Syn_Inst, Get_Actual (Assoc), Res, Assoc);
+      end if;
+   end Synth_Single_Output_Assoc;
+
    procedure Synth_Individual_Output_Assoc (Outp : Net;
                                             Syn_Inst : Synth_Instance_Acc;
                                             Inter_Typ : Type_Acc;
@@ -1317,7 +1342,9 @@ package body Synth.Vhdl_Insts is
          V := Create_Value_Net (O, Typ);
 
          --   3. Assign.
-         Synth_Assignment (Syn_Inst, Get_Actual (Iassoc), V, Iassoc);
+         if Get_Kind (Iassoc) /= Iir_Kind_Association_Element_Open then
+            Synth_Single_Output_Assoc (Syn_Inst, V, Iassoc);
+         end if;
 
          Release_Expr_Pool (Marker);
 
@@ -1356,7 +1383,7 @@ package body Synth.Vhdl_Insts is
             end if;
             O := Create_Value_Net (Port, Formal_Typ);
             --  Assign the port output to the actual (a net).
-            Synth_Assignment (Syn_Inst, Get_Actual (Assoc), O, Assoc);
+            Synth_Single_Output_Assoc (Syn_Inst, O, Assoc);
             Release_Expr_Pool (Marker);
          when others =>
             Synth_Individual_Output_Assoc
