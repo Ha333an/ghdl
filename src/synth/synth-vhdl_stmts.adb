@@ -141,6 +141,8 @@ package body Synth.Vhdl_Stmts is
 
       if Err then
          Dest_Base := No_Valtyp;
+         Dest_Typ := null;
+         return;
       elsif Dest_Base.Val /= null and then Dest_Base.Val.Kind = Value_Array
       then
          --  For views.
