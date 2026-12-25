@@ -4479,7 +4479,10 @@ package body Vhdl.Sem_Expr is
             begin
                Get_Low_High_Limit
                  (Get_Range_Constraint (Info.Index_Subtype), L, H);
-               if Eval_Pos (L) /= Eval_Pos (Low)
+               if Low = Null_Iir or else High = Null_Iir then
+                  --  Bounds of the choices are not known (or error).
+                  null;
+               elsif Eval_Pos (L) /= Eval_Pos (Low)
                  or else Eval_Pos (H) /= Eval_Pos (High)
                then
                   Error_Msg_Sem (+Aggr, "subaggregate bounds mismatch");

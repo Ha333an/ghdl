@@ -1281,7 +1281,8 @@ package body Vhdl.Utils is
             | Iir_Kind_Implicit_Dereference =>
             null;
          when others =>
-            Error_Kind ("is_object_name_fully_constrained", Base);
+            --  Not an object (error).
+            null;
       end case;
 
       --  Otherwise this is false.
