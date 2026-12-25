@@ -5573,6 +5573,16 @@ package body Vhdl.Evaluation is
             when Iir_Kind_Function_Declaration =>
                Path_Add (" return ");
                Path_Add_Type_Name (Get_Return_Type_Mark (Subprg));
+            when Iir_Kind_Function_Instantiation_Declaration =>
+               Path_Add (" return ");
+               declare
+                  Decl : constant Iir :=
+                    Get_Type_Declarator (Get_Return_Type (Subprg));
+               begin
+                  if Decl /= Null_Iir then
+                     Path_Add (Image (Get_Identifier (Decl)));
+                  end if;
+               end;
             when others =>
                null;
          end case;
@@ -5650,7 +5660,8 @@ package body Vhdl.Evaluation is
                   Path_Add (":");
                end;
             when Iir_Kind_Function_Declaration
-              | Iir_Kind_Procedure_Declaration =>
+              | Iir_Kind_Procedure_Declaration
+              | Iir_Kinds_Subprogram_Instantiation_Declaration =>
                Path_Add_Element (Get_Parent (El), Is_Instance);
                Path_Add_Name (El);
                if Flags.Vhdl_Std >= Vhdl_02 then
@@ -5724,6 +5735,7 @@ package body Vhdl.Evaluation is
            | Iir_Kinds_Library_Unit
            | Iir_Kind_Function_Declaration
            | Iir_Kind_Procedure_Declaration
+           | Iir_Kinds_Subprogram_Instantiation_Declaration
            | Iir_Kinds_Concurrent_Statement
            | Iir_Kinds_Sequential_Statement =>
             Path_Add_Element (Prefix, Is_Instance);

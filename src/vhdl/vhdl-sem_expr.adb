@@ -416,6 +416,7 @@ package body Vhdl.Sem_Expr is
            | Iir_Kind_Terminal_Declaration =>
             return False;
          when Iir_Kind_Function_Declaration
+           | Iir_Kind_Function_Instantiation_Declaration
            | Iir_Kind_Interface_Function_Declaration =>
             return True;
          when Iir_Kind_Overload_List =>
@@ -995,8 +996,13 @@ package body Vhdl.Sem_Expr is
                      Staticness := None;
                   end if;
             end case;
-         when Iir_Kind_Interface_Function_Declaration
-           | Iir_Kind_Function_Instantiation_Declaration =>
+         when Iir_Kind_Function_Instantiation_Declaration =>
+            if Is_Pure_Function (Imp) then
+               Staticness := Min (Staticness, Globally);
+            else
+               Staticness := None;
+            end if;
+         when Iir_Kind_Interface_Function_Declaration =>
             Staticness := None;
          when others =>
             Error_Kind ("set_function_call_staticness", Imp);
@@ -1019,6 +1025,13 @@ package body Vhdl.Sem_Expr is
       --  add operation.
       Add_Element (List, Callee);
    end Add_In_Callees_List;
+
+   --  Return the uninstantiated subprogram of DECL, a subprogram
+   --  instantiation declaration.
+   function Get_Uninstantiated_Subprogram (Decl : Iir) return Iir is
+   begin
+      return Strip_Denoting_Name (Get_Uninstantiated_Subprogram_Name (Decl));
+   end Get_Uninstantiated_Subprogram;
 
    --  Check purity rules when SUBPRG calls CALLEE.
    --  Both SUBPRG and CALLEE are subprogram declarations.
@@ -1047,6 +1060,7 @@ package body Vhdl.Sem_Expr is
 
       case Get_Kind (Callee) is
          when Iir_Kind_Function_Declaration
+           | Iir_Kind_Function_Instantiation_Declaration
            | Iir_Kind_Interface_Function_Declaration =>
             if Is_Pure_Function (Callee) then
                --  Pure functions may be called anywhere.  Not Pure_Flag: a
@@ -1120,6 +1134,10 @@ package body Vhdl.Sem_Expr is
                      Error_Kind ("sem_call_purity_check(2)", Subprg);
                end case;
             end;
+         when Iir_Kind_Procedure_Instantiation_Declaration =>
+            --  Same purity as the uninstantiated procedure.
+            Sem_Call_Purity_Check
+              (Subprg, Get_Uninstantiated_Subprogram (Callee), Loc);
          when Iir_Kind_Interface_Procedure_Declaration =>
             --  We have no idea about this procedure.
             null;
@@ -1190,8 +1208,7 @@ package body Vhdl.Sem_Expr is
 
       --  If subprogram called is pure, then there is no signals reference.
       case Get_Kind (Callee) is
-         when Iir_Kind_Function_Declaration
-           | Iir_Kind_Function_Instantiation_Declaration =>
+         when Iir_Kind_Function_Declaration =>
             --  Not Get_Pure_Flag: a function declared pure whose body was
             --  found to read a signal does reference one, and the process
             --  calling it has to be sensitive to it.
@@ -1203,10 +1220,19 @@ package body Vhdl.Sem_Expr is
                return;
             end if;
          when Iir_Kind_Interface_Function_Declaration
-           | Iir_Kind_Interface_Procedure_Declaration
-           | Iir_Kind_Procedure_Instantiation_Declaration =>
+           | Iir_Kind_Interface_Procedure_Declaration =>
             --  FIXME: how to compute sensitivity ?  Recurse ?
             return;
+         when Iir_Kinds_Subprogram_Instantiation_Declaration =>
+            --  The signals are read by the uninstantiated subprogram.
+            declare
+               Spec : constant Iir := Get_Uninstantiated_Subprogram (Callee);
+            begin
+               if not Is_Error (Spec) and then Spec /= Subprg then
+                  Sem_Call_All_Sensitized_Check (Subprg, Spec, Loc);
+               end if;
+               return;
+            end;
          when others =>
             Error_Kind ("sem_call_all_sensitized_check", Callee);
       end case;
@@ -1273,6 +1299,7 @@ package body Vhdl.Sem_Expr is
    procedure Sem_Subprogram_Call_Finish (Expr : Iir; Imp : Iir)
    is
       Subprg : constant Iir := Get_Current_Subprogram;
+      Spec : Iir;
    begin
       Set_Function_Call_Staticness (Expr, Imp);
       Sem_Decls.Mark_Subprogram_Used (Imp);
@@ -1304,10 +1331,17 @@ package body Vhdl.Sem_Expr is
       else
          Sem_Call_Purity_Check (Subprg, Imp, Expr);
          Sem_Call_All_Sensitized_Check (Subprg, Imp, Expr);
-         if Get_Kind (Imp) = Iir_Kind_Procedure_Declaration then
-            Sem_Call_Wait_Check (Subprg, Imp, Expr);
+         if Get_Kind (Imp) = Iir_Kind_Procedure_Instantiation_Declaration then
+            Spec := Get_Uninstantiated_Subprogram (Imp);
+         else
+            Spec := Imp;
+         end if;
+         if Get_Kind (Spec) = Iir_Kind_Procedure_Declaration
+           and then Spec /= Subprg
+         then
+            Sem_Call_Wait_Check (Subprg, Spec, Expr);
             --  Check passive.
-            if Get_Passive_Flag (Imp) = False then
+            if Get_Passive_Flag (Spec) = False then
                case Get_Kind (Subprg) is
                   when Iir_Kinds_Process_Statement =>
                      if Get_Passive_Flag (Subprg) then
@@ -1786,8 +1820,11 @@ package body Vhdl.Sem_Expr is
 
       --  One must be an implicit declaration, the other must be an explicit
       --  declaration.
-      pragma Assert (Get_Kind (Sub1) = Iir_Kind_Function_Declaration);
-      pragma Assert (Get_Kind (Sub2) = Iir_Kind_Function_Declaration);
+      if Get_Kind (Sub1) /= Iir_Kind_Function_Declaration
+        or else Get_Kind (Sub2) /= Iir_Kind_Function_Declaration
+      then
+         return Null_Iir;
+      end if;
       if Is_Implicit_Subprogram (Sub1) then
          if Is_Implicit_Subprogram (Sub2) then
             return Null_Iir;

@@ -1828,6 +1828,9 @@ package Vhdl.Nodes is
    --   Get/Set_Suspend_Flag (Flag11)
    --
    -- Only for Iir_Kind_Function_Instantiation_Declaration:
+   --   Get/Set_Resolution_Function_Flag (Flag13)
+   --
+   -- Only for Iir_Kind_Function_Instantiation_Declaration:
    --   Get/Set_Pure_Flag (Flag14)
 
    -- Iir_Kind_Interface_Function_Declaration (Medium)

@@ -1865,6 +1865,7 @@ package body Vhdl.Sem_Decls is
               and then (Get_Type (N_Entity)
                           = Get_Type (Get_Return_Type_Mark (Sig)));
          when Iir_Kind_Function_Declaration
+           | Iir_Kind_Function_Instantiation_Declaration
            | Iir_Kind_Interface_Function_Declaration =>
             --  LRM93 2.3.2  Signatures
             --  * if the reserved word RETURN is present, the subprogram is
@@ -1880,6 +1881,7 @@ package body Vhdl.Sem_Decls is
                return False;
             end if;
          when Iir_Kind_Procedure_Declaration
+           | Iir_Kind_Procedure_Instantiation_Declaration
            | Iir_Kind_Interface_Procedure_Declaration =>
             --  LRM93 2.3.2  Signatures
             --  * [...] or the reserved word RETURN is absent and the
@@ -2149,6 +2151,7 @@ package body Vhdl.Sem_Decls is
    begin
       case Get_Kind (Named_Entity) is
          when Iir_Kinds_Subprogram_Declaration
+           | Iir_Kinds_Subprogram_Instantiation_Declaration
            | Iir_Kinds_Interface_Subprogram_Declaration =>
             --  LRM93 4.3.3.2  Non-Object Aliases
             --  2.  A signature is required if the name denotes a subprogram
@@ -2222,7 +2225,7 @@ package body Vhdl.Sem_Decls is
             --  overloads the operator symbol.  In this latter case,
             --  the operator symbol and the function both must meet the
             --  requirements of 2.3.1.
-            if Get_Kind (Named_Entity) /= Iir_Kind_Function_Declaration then
+            if not Is_Function_Declaration (Named_Entity) then
                Error_Msg_Sem
                  (+Alias, "alias of an operator must denote a function");
                return;

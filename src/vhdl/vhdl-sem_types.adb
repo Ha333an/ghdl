@@ -1489,7 +1489,9 @@ package body Vhdl.Sem_Types is
    begin
       -- LRM93 2.4
       --  A resolution function must be a [pure] function;
-      if Get_Kind (Func) /= Iir_Kind_Function_Declaration then
+      if Get_Kind (Func) not in Iir_Kind_Function_Declaration
+        | Iir_Kind_Function_Instantiation_Declaration
+      then
          return False;
       end if;
       Decl := Get_Interface_Declaration_Chain (Func);

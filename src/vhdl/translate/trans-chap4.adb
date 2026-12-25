@@ -2899,6 +2899,12 @@ package body Trans.Chap4 is
                if not Flag_Discard_Unused or else Get_Use_Flag (El) then
                   Info := Add_Info (El, Kind_Subprg);
                   Chap2.Translate_Subprogram_Interfaces (El);
+                  if Get_Kind (El)
+                    = Iir_Kind_Function_Instantiation_Declaration
+                    and then Get_Resolution_Function_Flag (El)
+                  then
+                     Info.Subprg_Resolv := new Subprg_Resolv_Info;
+                  end if;
                end if;
             when Iir_Kind_Function_Body
                | Iir_Kind_Procedure_Body
@@ -3154,7 +3160,7 @@ package body Trans.Chap4 is
                --  Translate only if used.
                if Do_Specs and then Get_Info (El) /= null then
                   Chap2.Translate_Subprogram_Declaration (El);
-                  --  Translate_Resolution_Function (El);
+                  Translate_Resolution_Function (El);
                end if;
             when Iir_Kind_Type_Declaration
                | Iir_Kind_Anonymous_Type_Declaration =>

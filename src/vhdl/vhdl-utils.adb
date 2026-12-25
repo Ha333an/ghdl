@@ -1642,6 +1642,20 @@ package body Vhdl.Utils is
 
    function Is_Same_Profile (L, R: Iir) return Boolean
    is
+      function Subprogram_Kind (Kind : Iir_Kind) return Iir_Kind is
+      begin
+         case Kind is
+            when Iir_Kind_Function_Instantiation_Declaration
+              | Iir_Kind_Interface_Function_Declaration =>
+               return Iir_Kind_Function_Declaration;
+            when Iir_Kind_Procedure_Instantiation_Declaration
+              | Iir_Kind_Interface_Procedure_Declaration =>
+               return Iir_Kind_Procedure_Declaration;
+            when others =>
+               return Kind;
+         end case;
+      end Subprogram_Kind;
+
       L1, R1 : Iir;
       L_Kind, R_Kind : Iir_Kind;
       El_L, El_R : Iir;
@@ -1663,6 +1677,10 @@ package body Vhdl.Utils is
 
       --  Check L and R are both of the same 'kind'.
       --  Also the return profile for functions.
+      --  Instances and interfaces have a profile too.
+      L_Kind := Subprogram_Kind (L_Kind);
+      R_Kind := Subprogram_Kind (R_Kind);
+
       if L_Kind = Iir_Kind_Function_Declaration
         and then R_Kind = Iir_Kind_Function_Declaration
       then

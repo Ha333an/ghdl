@@ -68,7 +68,8 @@ package body Vhdl.Sem_Names is
          El := Get_Element (It);
          case Get_Kind (El) is
             when Iir_Kind_Function_Declaration
-              | Iir_Kind_Procedure_Declaration =>
+              | Iir_Kind_Procedure_Declaration
+              | Iir_Kinds_Subprogram_Instantiation_Declaration =>
                Error_Msg_Sem (+El, Disp_Subprg (El));
             when Iir_Kind_Function_Call =>
                El := Get_Implementation (El);
@@ -161,7 +162,9 @@ package body Vhdl.Sem_Names is
       while Is_Valid (It) loop
          Decl := Get_Element (It);
          case Get_Kind (Decl) is
-            when Iir_Kind_Function_Declaration =>
+            when Iir_Kind_Function_Declaration
+              | Iir_Kind_Function_Instantiation_Declaration
+              | Iir_Kind_Interface_Function_Declaration =>
                Add_Element (Res_List, Get_Return_Type (Decl));
             when Iir_Kind_Enumeration_Literal
               | Iir_Kind_Function_Call
@@ -548,6 +551,7 @@ package body Vhdl.Sem_Names is
       Inter : Iir;
    begin
       if Get_Kind (Prefix) not in Iir_Kind_Function_Declaration
+        | Iir_Kind_Function_Instantiation_Declaration
         | Iir_Kind_Interface_Function_Declaration
       then
          return True;
@@ -716,7 +720,7 @@ package body Vhdl.Sem_Names is
    --  else return SPEC.
    function Maybe_Insert_Function_Call (Name : Iir; Spec : Iir) return Iir is
    begin
-      if Get_Kind (Spec) = Iir_Kind_Function_Declaration then
+      if Is_Function_Declaration (Spec) then
          return Sem_As_Function_Call (Name, Spec, Null_Iir);
       else
          return Spec;
@@ -1176,9 +1180,7 @@ package body Vhdl.Sem_Names is
          Prefix := Finish_Sem_Name (Prefix_Name, Get_Prefix (Attr));
          --  Convert function declaration to call.
          if Get_Kind (Prefix) in Iir_Kinds_Denoting_Name
-           and then
-           (Get_Kind (Get_Named_Entity (Prefix))
-              = Iir_Kind_Function_Declaration)
+           and then Is_Function_Declaration (Get_Named_Entity (Prefix))
          then
             Prefix := Function_Declaration_To_Call (Prefix);
          end if;
@@ -2660,6 +2662,12 @@ package body Vhdl.Sem_Names is
                   end if;
                end if;
             end if;
+         when Iir_Kind_Function_Instantiation_Declaration
+           | Iir_Kind_Interface_Function_Declaration =>
+            Sem_As_Selected_Element (Prefix);
+            if Res = Null_Iir and then not Soft then
+               Error_Selected_Element (Get_Return_Type (Prefix));
+            end if;
          when Iir_Kind_Function_Declaration =>
             Sem_As_Expanded_Name (Prefix);
             if Res = Null_Iir then
@@ -3415,7 +3423,9 @@ package body Vhdl.Sem_Names is
            | Iir_Kind_Indexed_Name
            | Iir_Kind_Function_Call =>
             Sem_As_Selected_By_All_Name (Prefix);
-         when Iir_Kind_Function_Declaration =>
+         when Iir_Kind_Function_Declaration
+           | Iir_Kind_Function_Instantiation_Declaration
+           | Iir_Kind_Interface_Function_Declaration =>
             Prefix := Sem_As_Function_Call (Name => Prefix_Name,
                                             Spec => Prefix,
                                             Assoc_Chain => Null_Iir);
@@ -3522,6 +3532,7 @@ package body Vhdl.Sem_Names is
            | Iir_Kind_Subnature_Declaration
            | Iir_Kind_Function_Declaration
            | Iir_Kind_Procedure_Declaration
+           | Iir_Kinds_Subprogram_Instantiation_Declaration
            | Iir_Kind_Enumeration_Literal
            | Iir_Kind_Unit_Declaration
            | Iir_Kind_Component_Declaration
@@ -3817,6 +3828,8 @@ package body Vhdl.Sem_Names is
            | Iir_Kinds_Object_Declaration
            | Iir_Kind_Function_Call
            | Iir_Kind_Function_Declaration
+           | Iir_Kind_Function_Instantiation_Declaration
+           | Iir_Kind_Interface_Function_Declaration
            | Iir_Kind_Selected_Element
            | Iir_Kind_Indexed_Name
            | Iir_Kind_Slice_Name
@@ -4429,6 +4442,7 @@ package body Vhdl.Sem_Names is
       case Get_Kind (Prefix) is
          when Iir_Kind_Procedure_Declaration
            | Iir_Kind_Function_Declaration
+           | Iir_Kinds_Subprogram_Instantiation_Declaration
            | Iir_Kind_Type_Declaration
            | Iir_Kind_Subtype_Declaration
            | Iir_Kind_Constant_Declaration
@@ -4828,9 +4842,11 @@ package body Vhdl.Sem_Names is
          El := Get_Element (It);
          case Get_Kind (El) is
             when Iir_Kind_Procedure_Declaration
+              | Iir_Kind_Procedure_Instantiation_Declaration
               | Iir_Kind_Interface_Procedure_Declaration =>
                null;
             when Iir_Kind_Function_Declaration
+              | Iir_Kind_Function_Instantiation_Declaration
               | Iir_Kind_Interface_Function_Declaration =>
                if Maybe_Function_Call (El) then
                   Append_Element (New_List, El);
@@ -5033,9 +5049,7 @@ package body Vhdl.Sem_Names is
            | Iir_Kind_Character_Literal
            | Iir_Kind_Selected_Name =>
             Expr := Get_Named_Entity (Res);
-            if Get_Kind (Expr) in Iir_Kind_Function_Declaration
-              | Iir_Kind_Interface_Function_Declaration
-            then
+            if Is_Function_Declaration (Expr) then
                return Function_Declaration_To_Call (Res);
             else
                Set_Type (Res, Get_Type (Expr));

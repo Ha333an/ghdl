@@ -50,9 +50,13 @@ package body Vhdl.Sem_Specs is
          when Iir_Kind_Package_Declaration
             | Iir_Kind_Interface_Package_Declaration =>
             return Tok_Package;
-         when Iir_Kind_Procedure_Declaration =>
+         when Iir_Kind_Procedure_Declaration
+           | Iir_Kind_Procedure_Instantiation_Declaration
+           | Iir_Kind_Interface_Procedure_Declaration =>
             return Tok_Procedure;
-         when Iir_Kind_Function_Declaration =>
+         when Iir_Kind_Function_Declaration
+           | Iir_Kind_Function_Instantiation_Declaration
+           | Iir_Kind_Interface_Function_Declaration =>
             return Tok_Function;
          when Iir_Kind_Type_Declaration =>
             --  For vhdl08 and later, if an array or record is not fully
@@ -527,7 +531,8 @@ package body Vhdl.Sem_Specs is
               | Iir_Kind_Unit_Declaration
               | Iir_Kind_Group_Template_Declaration
               | Iir_Kind_Group_Declaration
-              | Iir_Kind_Mode_View_Declaration =>
+              | Iir_Kind_Mode_View_Declaration
+              | Iir_Kinds_Subprogram_Instantiation_Declaration =>
                Res := Res or Sem_Named_Entity1 (Ent, Ent);
             when Iir_Kinds_Concurrent_Statement
               | Iir_Kinds_Sequential_Statement =>
@@ -953,6 +958,7 @@ package body Vhdl.Sem_Specs is
             case Get_Kind (Name) is
                when Iir_Kind_Function_Declaration
                  | Iir_Kind_Procedure_Declaration
+                 | Iir_Kinds_Subprogram_Instantiation_Declaration
                  | Iir_Kind_Enumeration_Literal =>
                   Append_Element (List, Name);
                when others =>

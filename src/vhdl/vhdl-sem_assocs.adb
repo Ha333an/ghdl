@@ -2103,6 +2103,7 @@ package body Vhdl.Sem_Assocs is
    begin
       case Get_Kind (Res) is
          when Iir_Kinds_Subprogram_Declaration
+           | Iir_Kinds_Subprogram_Instantiation_Declaration
            | Iir_Kinds_Interface_Subprogram_Declaration =>
             if not Has_Interface_Subprogram_Profile (Inter, Res) then
                Error_Msg_Sem
