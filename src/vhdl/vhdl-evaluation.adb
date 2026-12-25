@@ -2969,6 +2969,7 @@ package body Vhdl.Evaluation is
            | Iir_Kind_Subtype_Declaration
            | Iir_Kind_Type_Declaration
            | Iir_Kind_Implicit_Dereference
+           | Iir_Kind_Dereference
            | Iir_Kind_Function_Call
            | Iir_Kind_Attribute_Value
            | Iir_Kind_Attribute_Name
