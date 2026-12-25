@@ -1788,6 +1788,10 @@ package body Vhdl.Sem_Decls is
       --  the same as the base type of the type mark in the subtype indication
       --  (if the subtype indication is present);
       Name_Type := Get_Type (N_Name);
+      if Name_Type = Null_Iir then
+         --  The name is an alias with an error.
+         Name_Type := Create_Error_Type (N_Name);
+      end if;
       N_Type := Get_Subtype_Indication (Alias);
       if N_Type = Null_Iir then
          Set_Type (Alias, Name_Type);

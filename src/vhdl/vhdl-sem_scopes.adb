@@ -1396,8 +1396,10 @@ package body Vhdl.Sem_Scopes is
                   --  is visible through a use clause.  But in fact it refer
                   --  to the associated subprogram.
                   Assoc := Get_Associated_Subprogram (Inter);
-                  pragma Assert (Assoc /= Null_Iir);
-                  Add_Name (Assoc, Id, Potentially);
+                  if Assoc /= Null_Iir then
+                     --  Not associated in case of error.
+                     Add_Name (Assoc, Id, Potentially);
+                  end if;
                else
                   --  Called only when resolving associations (the identifiers
                   --  of the interfaces are put in the name table).
