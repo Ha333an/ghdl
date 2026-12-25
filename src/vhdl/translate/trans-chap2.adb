@@ -1819,6 +1819,29 @@ package body Trans.Chap2 is
       Instantiate_Iir_Chain_Info (Get_Port_Chain (Inst));
    end Instantiate_Info_Entity;
 
+   --  Copy info from the parameters ORIG_CHAIN to the parameters CHAIN.
+   procedure Update_Info_Interfaces (Chain : Iir; Orig_Chain : Iir)
+   is
+      Inter, Orig : Iir;
+      Info, Orig_Info : Ortho_Info_Acc;
+   begin
+      Inter := Chain;
+      Orig := Orig_Chain;
+      while Inter /= Null_Iir loop
+         Orig_Info := Get_Info (Orig);
+         if Orig_Info /= null then
+            Info := Get_Info (Inter);
+            if Info = null then
+               Info := Add_Info (Inter, Orig_Info.Kind);
+            end if;
+            Copy_Info (Info, Orig_Info);
+            Clean_Copy_Info (Info);
+         end if;
+         Inter := Get_Chain (Inter);
+         Orig := Get_Chain (Orig);
+      end loop;
+   end Update_Info_Interfaces;
+
    procedure Update_Info_Package (Inst : Iir)
    is
       Spec     : constant Iir := Get_Uninstantiated_Package_Decl (Inst);
@@ -1845,11 +1868,20 @@ package body Trans.Chap2 is
                   pragma Assert (Orig /= Null_Iir);
                   Orig_Info : constant Ortho_Info_Acc :=
                     Get_Info (Orig);
-                  Info : constant Ortho_Info_Acc := Get_Info (El);
+                  Info : Ortho_Info_Acc := Get_Info (El);
                begin
                   if Orig_Info /= null then
+                     if Info = null then
+                        --  Can happen for implicit subprograms.
+                        Info := Add_Info (El, Orig_Info.Kind);
+                     end if;
                      Copy_Info (Info, Orig_Info);
                      Clean_Copy_Info (Info);
+                     --  The info of the parameters are created with the
+                     --  specification of the subprogram.
+                     Update_Info_Interfaces
+                       (Get_Interface_Declaration_Chain (El),
+                        Get_Interface_Declaration_Chain (Orig));
                   end if;
                end;
             when others =>
