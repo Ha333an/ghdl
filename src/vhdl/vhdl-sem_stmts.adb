@@ -613,6 +613,8 @@ package body Vhdl.Sem_Stmts is
             --  An object designated by an access type is always an object of
             --  class variable.
             null;
+         when Iir_Kind_External_Variable_Name =>
+            null;
          when Iir_Kind_Free_Quantity_Declaration
            | Iir_Kinds_Branch_Quantity_Declaration
            | Iir_Kind_Dot_Attribute =>

@@ -7983,7 +7983,8 @@ package body Vhdl.Parse is
                  | Iir_Kind_Slice_Name
                  | Iir_Kind_Attribute_Name
                  | Iir_Kind_Selected_By_All_Name
-                 | Iir_Kind_Indexed_Name =>
+                 | Iir_Kind_Indexed_Name
+                 | Iir_Kinds_External_Name =>
                   null;
                when others =>
                   Error_Msg_Parse

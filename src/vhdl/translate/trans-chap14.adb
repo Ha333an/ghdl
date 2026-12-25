@@ -50,6 +50,7 @@ package body Trans.Chap14 is
            | Iir_Kind_Delayed_Attribute
            | Iir_Kind_Transaction_Attribute
            | Iir_Kind_Image_Attribute
+           | Iir_Kinds_External_Name
            | Iir_Kind_Indexed_Name
            | Iir_Kind_Selected_Element
            | Iir_Kind_Slice_Name

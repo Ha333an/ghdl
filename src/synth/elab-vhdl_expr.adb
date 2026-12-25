@@ -28,6 +28,7 @@ with Vhdl.Chars;
 with Vhdl.Utils; use Vhdl.Utils;
 with Vhdl.Evaluation; use Vhdl.Evaluation;
 with Vhdl.Sem_Expr;
+with Vhdl.Nodes_Meta;
 
 with Elab.Memtype; use Elab.Memtype;
 with Elab.Vhdl_Heap; use Elab.Vhdl_Heap;
@@ -111,16 +112,12 @@ package body Elab.Vhdl_Expr is
    begin
       Item := Get_Declaration_Chain (Parent);
       while Item /= Null_Node loop
-         case Get_Kind (Item) is
-            when Iir_Kinds_Specification
-              | Iir_Kind_Attribute_Implicit_Declaration
-              | Iir_Kinds_Subprogram_Body =>
-               null;
-            when others =>
-               if Get_Identifier (Item) = Id then
-                  return Item;
-               end if;
-         end case;
+         --  Skip specifications, use clauses, bodies...
+         if Vhdl.Nodes_Meta.Has_Identifier (Get_Kind (Item))
+           and then Get_Identifier (Item) = Id
+         then
+            return Item;
+         end if;
          Item := Get_Chain (Item);
       end loop;
       return Null_Node;
@@ -157,6 +154,21 @@ package body Elab.Vhdl_Expr is
       return Obj;
    end Find_Object_Name_In_Scope;
 
+   --  Find package ID declared in SCOPE.
+   function Find_Package_Name (Scope : Node; Id : Name_Id) return Node
+   is
+      Res : Node;
+   begin
+      Res := Find_Name_In_Declaration_Chain (Scope, Id);
+      if Res /= Null_Node
+        and then Get_Kind (Res) /= Iir_Kind_Package_Declaration
+        and then Get_Kind (Res) /= Iir_Kind_Package_Instantiation_Declaration
+      then
+         return Null_Node;
+      end if;
+      return Res;
+   end Find_Package_Name;
+
    function Find_Stmt_Name_In_Scope (Scope : Node; Id : Name_Id) return Node
    is
       Res : Node;
@@ -167,8 +179,26 @@ package body Elab.Vhdl_Expr is
            | Iir_Kind_Generate_Statement_Body =>
             Res := Find_Name_In_Chain
               (Get_Concurrent_Statement_Chain (Scope), Id);
-         when Iir_Kind_Package_Declaration =>
-            Res := Find_Name_In_Declaration_Chain (Scope, Id);
+            if Res = Null_Node then
+               --  Maybe a package.
+               Res := Find_Package_Name (Scope, Id);
+            end if;
+            if Res = Null_Node
+              and then Get_Kind (Scope) = Iir_Kind_Architecture_Body
+            then
+               declare
+                  Ent : constant Node := Get_Entity (Scope);
+               begin
+                  Res := Find_Name_In_Chain
+                    (Get_Concurrent_Statement_Chain (Ent), Id);
+                  if Res = Null_Node then
+                     Res := Find_Package_Name (Ent, Id);
+                  end if;
+               end;
+            end if;
+         when Iir_Kind_Package_Declaration
+           | Iir_Kind_Package_Instantiation_Declaration =>
+            Res := Find_Package_Name (Scope, Id);
          when others => Error_Kind ("synth_pathname(scope)", Scope);
       end case;
       return Res;
@@ -364,23 +394,32 @@ package body Elab.Vhdl_Expr is
          return No_Valtyp;
       end if;
 
+      if Get_Kind (Res) = Iir_Kind_Package_Declaration
+        and then Is_Uninstantiated_Package (Res)
+      then
+         Error_Msg_Synth
+           (Loc_Inst, Path,
+            "pathname element %i designates an uninstantiated package", +Id);
+         return No_Valtyp;
+      end if;
+
       --  Check if pathname element is elaborated.
       case Get_Kind (Res) is
          when Iir_Kind_Component_Instantiation_Statement
             | Iir_Kind_If_Generate_Statement
+            | Iir_Kind_Case_Generate_Statement
             | Iir_Kind_For_Generate_Statement
             | Iir_Kind_Package_Declaration
+            | Iir_Kind_Package_Instantiation_Declaration
             | Iir_Kind_Block_Statement =>
             if not Is_Elaborated (Cur_Inst, Res) then
                Error_Msg_Synth
                  (Loc_Inst, Path, "%n is not yet elaborated", +Res);
                return No_Valtyp;
             end if;
-         when Iir_Kind_Process_Statement =>
-            --  And other concurrent statements...
-            --  and other declarations
+         when others =>
+            --  Other concurrent statements, handled below.
             null;
-         when others => Error_Kind ("synth_pathname(2a)", Res);
       end case;
 
       case Get_Kind (Res) is
@@ -394,7 +433,8 @@ package body Elab.Vhdl_Expr is
                   return No_Valtyp;
                end if;
             end if;
-         when Iir_Kind_If_Generate_Statement =>
+         when Iir_Kind_If_Generate_Statement
+           | Iir_Kind_Case_Generate_Statement =>
             Sub_Inst := Get_Sub_Instance (Cur_Inst, Res);
             if Sub_Inst = null then
                Error_Msg_Synth
@@ -453,26 +493,17 @@ package body Elab.Vhdl_Expr is
                Gen_Inst := Get_Sub_Instance (Cur_Inst, Res);
                Sub_Inst := Get_Generate_Sub_Instance (Gen_Inst, V_Off + 1);
             end;
-         when Iir_Kind_Package_Declaration =>
-            if Is_Uninstantiated_Package (Res) then
-               Error_Msg_Synth
-                 (Loc_Inst, Path,
-                  "pathname element %i designates an uninstantiated package",
-                  +Id);
-               return No_Valtyp;
-            end if;
+         when Iir_Kind_Package_Declaration
+           | Iir_Kind_Package_Instantiation_Declaration
+           | Iir_Kind_Block_Statement =>
             Sub_Inst := Get_Sub_Instance (Cur_Inst, Res);
-         when Iir_Kind_Block_Statement =>
-            Sub_Inst := Get_Sub_Instance (Cur_Inst, Res);
-         when Iir_Kind_Process_Statement =>
-            --  And other concurrent statements...
-            --  and other declarations
+         when others =>
+            --  Processes and other concurrent statements.
             Error_Msg_Synth
               (Loc_Inst, Path,
                "pathname element %i does not denote a concurrent region",
                +Id);
             return No_Valtyp;
-         when others => Error_Kind ("synth_pathname(2)", Res);
       end case;
       return Synth_Pathname (Loc_Inst, Name, Sub_Inst, Suffix);
    end Synth_Pathname;
@@ -490,6 +521,12 @@ package body Elab.Vhdl_Expr is
            (Syn_Inst, Path,
             "expect %i instead of %i for root of absolute pathname",
             (+Top_Ent, +Suffix));
+         return No_Valtyp;
+      end if;
+
+      if Get_Pathname_Suffix (Suffix) = Null_Node then
+         Error_Msg_Synth
+           (Syn_Inst, Path, "%i is not an object", +Suffix);
          return No_Valtyp;
       end if;
 
@@ -536,7 +573,8 @@ package body Elab.Vhdl_Expr is
                null;
             when Iir_Kind_For_Generate_Statement =>
                null;
-            when Iir_Kind_Package_Declaration =>
+            when Iir_Kind_Package_Declaration
+               | Iir_Kind_Package_Instantiation_Declaration =>
                --  Check if it is within a concurrent region.
                declare
                   Sub_Inst : constant Synth_Instance_Acc :=
@@ -1083,6 +1121,14 @@ package body Elab.Vhdl_Expr is
                Val : Valtyp;
             begin
                Val := Synth.Vhdl_Expr.Synth_Expression (Syn_Inst, Name);
+               return Val.Typ;
+            end;
+
+         when Iir_Kinds_External_Name =>
+            declare
+               Val : Valtyp;
+            begin
+               Val := Exec_External_Name (Syn_Inst, Name);
                return Val.Typ;
             end;
 

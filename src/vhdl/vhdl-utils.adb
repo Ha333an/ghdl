@@ -250,6 +250,18 @@ package body Vhdl.Utils is
       end loop;
    end Get_Longest_Static_Prefix;
 
+   function Compute_Base_Name (Name : Iir) return Iir is
+   begin
+      case Get_Kind (Name) is
+         when Iir_Kinds_External_Name
+           | Iir_Kind_Last_Value_Attribute
+           | Iir_Kind_Driving_Value_Attribute =>
+            return Name;
+         when others =>
+            return Get_Base_Name (Name);
+      end case;
+   end Compute_Base_Name;
+
    function Get_Object_Prefix (Name: Iir; With_Alias : Boolean := True)
                               return Iir
    is

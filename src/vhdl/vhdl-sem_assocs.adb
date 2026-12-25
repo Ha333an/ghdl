@@ -350,6 +350,7 @@ package body Vhdl.Sem_Assocs is
                   Check_Parameter_Association_Restriction
                     (Formal, Prefix, Loc);
                when Iir_Kind_Variable_Declaration
+                 | Iir_Kind_External_Variable_Name
                  | Iir_Kind_Dereference
                  | Iir_Kind_Implicit_Dereference =>
                   null;

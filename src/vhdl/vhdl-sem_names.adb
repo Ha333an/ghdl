@@ -202,19 +202,6 @@ package body Vhdl.Sem_Names is
       end if;
    end Add_Result;
 
-   --  Get the base name of NAME.
-   function Compute_Base_Name (Name : Iir) return Iir is
-   begin
-      case Get_Kind (Name) is
-         when Iir_Kinds_External_Name
-           | Iir_Kind_Last_Value_Attribute
-           | Iir_Kind_Driving_Value_Attribute =>
-            return Name;
-         when others =>
-            return Get_Base_Name (Name);
-      end case;
-   end Compute_Base_Name;
-
    --  Extract from overload list RES the function call without implicit
    --  conversion.  Return Null_Iir if there is no function call, or if there
    --  is an expressions that isn't a function call, or if there is more than
@@ -1118,11 +1105,15 @@ package body Vhdl.Sem_Names is
    --  Return Globally if the prefix of NAME is a globally static name.
    function Get_Object_Type_Staticness (Name : Iir) return Iir_Staticness
    is
-      Base : constant Iir := Get_Base_Name (Name);
+      Base : constant Iir := Compute_Base_Name (Name);
       Parent : Iir;
    begin
-      if Get_Kind (Base) in Iir_Kinds_Dereference then
+      if Get_Kind (Base) in Iir_Kinds_Dereference
+        or else Get_Kind (Base) in Iir_Kinds_External_Name
+      then
          --  A dereferenced object is never static.
+         --  The object denoted by an external name is known only during
+         --  elaboration.
          return None;
       end if;
 
@@ -3855,6 +3846,7 @@ package body Vhdl.Sem_Names is
            | Iir_Kind_Selected_Element
            | Iir_Kind_Indexed_Name
            | Iir_Kind_Slice_Name
+           | Iir_Kinds_External_Name
            | Iir_Kind_Attribute_Value
            | Iir_Kind_Image_Attribute =>
             --  FIXME: list of expr.
@@ -5367,6 +5359,13 @@ package body Vhdl.Sem_Names is
             if Expr /= Null_Iir then
                Expr := Sem_Expression_Wildcard
                  (Expr, Wildcard_Any_Discrete_Type);
+               if Expr /= Null_Iir
+                 and then Is_Overload_List (Get_Type (Expr))
+               then
+                  Error_Msg_Sem
+                    (+Path, "cannot determine the type of the expression");
+                  Expr := Null_Iir;
+               end if;
                Set_Pathname_Expression (Path, Expr);
             end if;
          end if;

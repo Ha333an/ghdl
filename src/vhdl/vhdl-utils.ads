@@ -60,6 +60,10 @@ package Vhdl.Utils is
    -- See LRM93 8.1 Wait statement / LRM08 10.2 Wait statement.
    function Get_Longest_Static_Prefix (Expr: Iir) return Iir;
 
+   --  Return the base name of NAME.  Contrary to Get_Base_Name, also handle
+   --  external names and the attributes that are their own base name.
+   function Compute_Base_Name (Name : Iir) return Iir;
+
    --  Get the prefix of NAME, ie the declaration at the base of NAME.
    --  Return NAME itself if NAME is not an object or a subelement of
    --  an object.  If WITH_ALIAS is true, continue with the alias name when an

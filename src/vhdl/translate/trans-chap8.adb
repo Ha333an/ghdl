@@ -477,7 +477,7 @@ package body Trans.Chap8 is
             return False;
          when Iir_Kind_Range_Array_Attribute =>
             Name := Get_Prefix (Constraint);
-            Name := Get_Base_Name (Name);
+            Name := Compute_Base_Name (Name);
 
             case Get_Kind (Name) is
                when Iir_Kind_Implicit_Dereference
@@ -492,6 +492,8 @@ package body Trans.Chap8 is
                when Iir_Kind_Subtype_Declaration =>
                   null;
                when Iir_Kind_Element_Attribute =>
+                  null;
+               when Iir_Kinds_External_Name =>
                   null;
                when others =>
                   Error_Kind ("is_for_loop_iterator_stable(2)", Name);
@@ -1177,7 +1179,7 @@ package body Trans.Chap8 is
                return True;
             end if;
          else
-            Expr := Get_Base_Name (Expr);
+            Expr := Compute_Base_Name (Expr);
             if Expr = Name then
                return True;
             end if;
@@ -1201,7 +1203,7 @@ package body Trans.Chap8 is
                return True;
             end if;
          else
-            Expr := Get_Base_Name (Expr);
+            Expr := Compute_Base_Name (Expr);
             if Get_Kind (Expr) in Iir_Kinds_Dereference
               and then Get_Base_Type (Get_Type (Expr)) = Atype
             then
@@ -1236,7 +1238,7 @@ package body Trans.Chap8 is
 
       case Get_Kind (Base) is
          when Iir_Kinds_Name =>
-            Base := Get_Base_Name (Base);
+            Base := Compute_Base_Name (Base);
          when Iir_Kinds_Dereference =>
             null;
          when others =>

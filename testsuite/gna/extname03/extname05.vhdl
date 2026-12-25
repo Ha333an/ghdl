@@ -1,0 +1,5 @@
+package xnpkg is type pt is protected procedure inc (n : integer := 1); impure function get return integer; end protected; end;
+package body xnpkg is type pt is protected body variable c : integer := 0; procedure inc (n : integer := 1) is begin c := c + n; end; impure function get return integer is begin return c; end; end protected body; end;
+use work.xnpkg.all; entity zs is end; architecture a of zs is shared variable s : pt; begin g : for i in 1 to 2 generate shared variable t : pt; begin end generate; end;
+use work.xnpkg.all; entity extname05 is end; architecture x of extname05 is procedure two (variable p : inout pt; n : integer) is begin p.inc; p.inc (n); end; procedure prc (variable p : inout pt) is begin wait for 1 ns; two (p, 10); end;
+begin d : entity work.zs; two (<<variable d.g(1).t : pt>>, 5); process alias al is <<variable .extname05.d.s : pt>>; alias a2 is <<variable d.g(2).t : pt>>; begin two (<<variable d.s : pt>>, 3); two (al, 4); assert <<variable d.s : pt>>.get = 9 and al.get = 9 severity failure; prc (a2); assert a2.get = 11 and <<variable d.g(1).t : pt>>.get = 6 severity failure; report "done"; wait; end process; end;

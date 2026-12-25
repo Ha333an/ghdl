@@ -2865,6 +2865,7 @@ package body Vhdl.Evaluation is
            | Iir_Kind_Selected_Element
            | Iir_Kind_Indexed_Name
            | Iir_Kind_Slice_Name
+           | Iir_Kinds_External_Name
            | Iir_Kind_Subtype_Declaration
            | Iir_Kind_Type_Declaration
            | Iir_Kind_Implicit_Dereference
