@@ -1982,7 +1982,9 @@ package body Vhdl.Sem is
       Interpretation : Name_Interpretation_Type;
       Decl1: Iir;
       Hash : Iir_Int32;
+      Uninst : Iir;
    begin
+      Uninst := Null_Iir;
       Hash := Get_Subprogram_Hash (Decl);
       Interpretation := Get_Interpretation (Get_Identifier (Decl));
       while Valid_Interpretation (Interpretation) loop
@@ -1990,7 +1992,7 @@ package body Vhdl.Sem is
             --  The declaration does not belong to the current declarative
             --  region, neither will the following one.  So, we do not found
             --  it.
-            return Null_Iir;
+            return Uninst;
          end if;
          Decl1 := Get_Declaration (Interpretation);
          --  Should be sure DECL1 and DECL belongs to the same declarative
@@ -2012,13 +2014,24 @@ package body Vhdl.Sem is
             if Get_Generic_Chain (Decl) /= Null_Iir
               and then Get_Generic_Chain (Decl1) /= Null_Iir
             then
-               --  For uninstantiated subprogam.
-               return Decl1;
+               --  For uninstantiated subprogam.  The types of the parameters
+               --  may be generics, so compare the declarations.
+               if Are_Trees_Equal (Decl, Decl1) then
+                  return Decl1;
+               end if;
+               if Uninst = Null_Iir
+                 and then Get_Subprogram_Body (Decl1) = Null_Iir
+               then
+                  --  If there is no exact match, use the last declaration
+                  --  without a body (the difference is reported by the
+                  --  conformance check).
+                  Uninst := Decl1;
+               end if;
             end if;
          end if;
          Interpretation := Get_Next_Interpretation (Interpretation);
       end loop;
-      return Null_Iir;
+      return Uninst;
    end Find_Subprogram_Specification;
 
    procedure Set_Subprogram_Overload_Number (Decl : Iir)
@@ -2791,28 +2804,51 @@ package body Vhdl.Sem is
    function Sem_Uninstantiated_Subprogram_Name (Decl : Iir) return Iir
    is
       Name : Iir;
+      Sig : Iir;
       Subprg : Iir;
    begin
       Name := Get_Uninstantiated_Subprogram_Name (Decl);
       if Get_Kind (Name) = Iir_Kind_Signature then
-         --  TODO
-         raise Internal_Error;
+         Sig := Name;
+         Name := Get_Signature_Prefix (Sig);
+      else
+         Sig := Null_Iir;
       end if;
 
-      Name := Sem_Denoting_Name (Name);
-      Set_Uninstantiated_Subprogram_Name (Decl, Name);
-      Subprg := Get_Named_Entity (Name);
-      if Is_Error (Subprg) then
-         return Subprg;
+      if Get_Kind (Name) not in Iir_Kinds_Denoting_Name then
+         Error_Msg_Sem (+Name, "name of a subprogram expected");
+         return Create_Error (Name);
       end if;
 
-      if Is_Overload_List (Subprg) then
-         --  TODO
-         raise Internal_Error;
+      if Sig = Null_Iir then
+         Name := Sem_Denoting_Name (Name);
+         Set_Uninstantiated_Subprogram_Name (Decl, Name);
+         Subprg := Get_Named_Entity (Name);
+         if Is_Error (Subprg) then
+            return Subprg;
+         end if;
+         pragma Assert (not Is_Overload_List (Subprg));
+      else
+         --  LRM08 4.4 Subprogram instantiation declarations
+         --  If the uninstantiated subprogram name denotes an overloaded
+         --  subprogram, the signature identifies the subprogram.
+         Sem_Name (Name);
+         Subprg := Get_Named_Entity (Name);
+         if Is_Error (Subprg) then
+            return Subprg;
+         end if;
+         Subprg := Sem_Decls.Sem_Signature (Subprg, Sig);
+         if Subprg = Null_Iir then
+            --  Error message already emitted.
+            return Null_Iir;
+         end if;
+         Set_Named_Entity (Name, Subprg);
+         Name := Finish_Sem_Name (Name);
+         Set_Uninstantiated_Subprogram_Name (Decl, Name);
       end if;
 
       if Get_Kind (Subprg) not in Iir_Kinds_Subprogram_Declaration then
-         Error_Class_Match (Name, "package");
+         Error_Class_Match (Name, "subprogram");
          return Create_Error (Subprg);
       end if;
 
