@@ -1099,11 +1099,12 @@ package body Synth.Vhdl_Eval is
                                                   Res_Typ : Type_Acc;
                                                   Expr : Node) return Memtyp
    is
-      Imp  : constant Node := Get_Implementation (Expr);
-      Def : constant Iir_Predefined_Functions :=
-        Get_Implicit_Definition (Imp);
+      Imp : Node;
+      Def : Iir_Predefined_Functions;
       Ord : Order_Type;
    begin
+      Get_Subprogram_Implementation (Inst, Expr, Imp, Def);
+
       case Def is
          --  GCOV_EXCL_START (internal errors)
          when Iir_Predefined_Error =>

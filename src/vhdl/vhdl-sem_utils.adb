@@ -39,8 +39,8 @@ package body Vhdl.Sem_Utils is
       Itype : Iir;
    begin
       Kind := Get_Kind (Subprg);
-      if Kind = Iir_Kind_Function_Declaration
-        or else Kind = Iir_Kind_Enumeration_Literal
+      if Kind = Iir_Kind_Enumeration_Literal
+        or else Is_Function_Declaration (Subprg)
       then
          Itype := Get_Base_Type (Get_Return_Type (Subprg));
          Hash := To_Hash (Itype);

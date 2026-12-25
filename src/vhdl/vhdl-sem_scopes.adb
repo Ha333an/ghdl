@@ -598,6 +598,20 @@ package body Vhdl.Sem_Scopes is
                return Get_Subprogram_Hash (Strip_Non_Object_Alias (D));
             end Get_Hash_Non_Alias;
 
+            --  Return True iff D is an implicit operation of an interface
+            --  type.  The parameters of these operations are anonymous.
+            function Is_Implicit_Interface_Subprogram (D : Iir) return Boolean
+            is
+               Inter : Iir;
+            begin
+               if Get_Kind (D) /= Iir_Kind_Interface_Function_Declaration then
+                  return False;
+               end if;
+               Inter := Get_Interface_Declaration_Chain (D);
+               return Inter /= Null_Iir
+                 and then Get_Identifier (Inter) = Null_Identifier;
+            end Is_Implicit_Interface_Subprogram;
+
             --  Return True iff D is an implicit declaration (either a
             --  subprogram or an implicit alias).
             function Is_Implicit_Declaration (D : Iir) return Boolean is
@@ -610,6 +624,11 @@ package body Vhdl.Sem_Scopes is
                   when Iir_Kind_Procedure_Declaration
                     | Iir_Kind_Function_Declaration =>
                      return Is_Implicit_Subprogram (D);
+                  when Iir_Kind_Interface_Function_Declaration =>
+                     return Is_Implicit_Interface_Subprogram (D);
+                  when Iir_Kinds_Subprogram_Instantiation_Declaration
+                    | Iir_Kind_Interface_Procedure_Declaration =>
+                     return False;
                   when others =>
                      Error_Kind ("is_implicit_declaration", D);
                end case;
@@ -811,9 +830,12 @@ package body Vhdl.Sem_Scopes is
                         if Flags.Vhdl_Std >= Vhdl_08 then
                            Is_Current_Decl_Implicit :=
                              Is_Implicit_Subprogram (Current_Decl)
-                             or else Is_Implicit_Alias (Current_Decl);
+                             or else Is_Implicit_Alias (Current_Decl)
+                             or else Is_Implicit_Interface_Subprogram
+                             (Current_Decl);
                            Is_Decl_Implicit := Is_Implicit_Subprogram (Decl)
-                             or else Is_Implicit_Alias (Decl);
+                             or else Is_Implicit_Alias (Decl)
+                             or else Is_Implicit_Interface_Subprogram (Decl);
 
                            --  If they denote the same entity, they aren't
                            --  homograph.

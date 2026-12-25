@@ -3047,16 +3047,39 @@ package body Synth.Vhdl_Stmts is
       case Get_Kind (Func) is
          when Iir_Kind_Function_Call =>
             declare
-               Imp : constant Node := Get_Implementation (Func);
+               Imp : constant Node :=
+                 Get_Resolved_Implementation (Inst, Func);
                Obj : constant Node := Get_Method_Object (Func);
                Mt : Memtyp;
+               Use_Body : Boolean;
             begin
-               if Get_Implicit_Definition (Imp) = Iir_Predefined_None then
-                  Res := Exec_Resolution_Call (Inst, Imp, Obj, Val);
-               else
-                  Mt := Synth.Vhdl_Eval.Eval_Static_Predefined_Function_Call
-                    (Inst, Get_Memtyp (Val), Null_Memtyp, Res_Typ, Func);
-                  Res := Create_Value_Memtyp (Mt);
+               Use_Body :=
+                 Get_Kind (Imp) = Iir_Kind_Function_Instantiation_Declaration
+                 or else Get_Implicit_Definition (Imp) = Iir_Predefined_None;
+
+               if not Use_Body then
+                  begin
+                     if Is_Static (Val.Val) then
+                        Mt := Vhdl_Eval.Eval_Static_Predefined_Function_Call
+                          (Inst, Get_Memtyp (Val), Null_Memtyp, Res_Typ, Func);
+                        Res := Create_Value_Memtyp (Mt);
+                     else
+                        Res := Vhdl_Oper.Synth_Dynamic_Predefined_Call
+                          (Inst, Imp, Val, No_Valtyp, Func);
+                     end if;
+                  exception
+                     when Vhdl_Eval.Use_Function_Body =>
+                        Use_Body := True;
+                  end;
+               end if;
+
+               if Use_Body then
+                  if Is_Static (Val.Val) then
+                     Res := Exec_Resolution_Call (Inst, Imp, Obj, Val);
+                  else
+                     Res := Synth_Dynamic_Conversion_Call
+                       (Inst, Func, Imp, Val);
+                  end if;
                end if;
             end;
          when Iir_Kind_Type_Conversion =>
@@ -3179,7 +3202,7 @@ package body Synth.Vhdl_Stmts is
                                            Init : Association_Iterator_Init)
                                           return Valtyp
    is
-      Imp  : constant Node := Get_Implementation (Call);
+      Imp  : constant Node := Get_Resolved_Implementation (Syn_Inst, Call);
       Is_Func : constant Boolean := Is_Function_Declaration (Imp);
       Bod : constant Node := Vhdl.Sem_Inst.Get_Subprogram_Body_Origin (Imp);
       Ctxt : constant Context_Acc := Get_Build (Syn_Inst);
@@ -3529,7 +3552,7 @@ package body Synth.Vhdl_Stmts is
                                  Right_Expr : Node;
                                  Expr : Node) return Valtyp
    is
-      Imp  : constant Node := Get_Implementation (Expr);
+      Imp  : constant Node := Get_Resolved_Implementation (Syn_Inst, Expr);
 
       --  Use the interfaces corresponding to the body, see
       --  Synth_Subprogram_Call.
@@ -3581,10 +3604,18 @@ package body Synth.Vhdl_Stmts is
    procedure Synth_Procedure_Call (Syn_Inst : Synth_Instance_Acc; Stmt : Node)
    is
       Call : constant Node := Get_Procedure_Call (Stmt);
-      Imp  : constant Node := Get_Implementation (Call);
+      Imp  : constant Node := Get_Resolved_Implementation (Syn_Inst, Call);
       Res : Valtyp;
+      Def : Iir_Predefined_Functions;
    begin
-      case Get_Implicit_Definition (Imp) is
+      if Get_Kind (Imp) = Iir_Kind_Procedure_Declaration then
+         Def := Get_Implicit_Definition (Imp);
+      else
+         --  Instantiated or interface procedure.
+         Def := Iir_Predefined_None;
+      end if;
+
+      case Def is
          when Iir_Predefined_None =>
             if Get_Foreign_Flag (Imp) then
                Error_Msg_Synth

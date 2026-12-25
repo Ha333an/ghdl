@@ -820,18 +820,28 @@ package body Elab.Vhdl_Context is
       --  For instantiations.
       loop
          case Get_Kind (Imp) is
-            when Iir_Kind_Interface_Function_Declaration =>
+            when Iir_Kinds_Interface_Subprogram_Declaration =>
                Imp := Get_Interface_Subprogram (Syn_Inst, Imp);
-            when Iir_Kind_Function_Declaration =>
+            when Iir_Kinds_Subprogram_Declaration =>
                Def := Get_Implicit_Definition (Imp);
                return;
-            when Iir_Kind_Function_Instantiation_Declaration =>
+            when Iir_Kinds_Subprogram_Instantiation_Declaration =>
                Def := Iir_Predefined_None;
                return;
             when others => Error_Kind ("get_subprogram_implementation", Imp);
          end case;
       end loop;
    end Get_Subprogram_Implementation;
+
+   function Get_Resolved_Implementation
+     (Syn_Inst : Synth_Instance_Acc; Call : Node) return Node
+   is
+      Imp : Node;
+      Def : Iir_Predefined_Functions;
+   begin
+      Get_Subprogram_Implementation (Syn_Inst, Call, Imp, Def);
+      return Imp;
+   end Get_Resolved_Implementation;
 
    procedure Set_Caller_Instance (Syn_Inst : Synth_Instance_Acc;
                                   Caller : Synth_Instance_Acc) is

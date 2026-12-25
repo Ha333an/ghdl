@@ -233,6 +233,10 @@ package Elab.Vhdl_Context is
       Imp : out Node;
       Def : out Iir_Predefined_Functions);
 
+   --  Likewise, but only return the implementation.
+   function Get_Resolved_Implementation
+     (Syn_Inst : Synth_Instance_Acc; Call : Node) return Node;
+
    function Get_Sub_Instance
      (Syn_Inst : Synth_Instance_Acc; Stmt : Node) return Synth_Instance_Acc;
    function Get_Component_Instance

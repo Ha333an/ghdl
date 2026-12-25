@@ -2689,7 +2689,7 @@ package body Synth.Vhdl_Oper is
    function Synth_Predefined_Function_Call
      (Syn_Inst : Synth_Instance_Acc; Expr : Node) return Valtyp
    is
-      Imp  : constant Node := Get_Implementation (Expr);
+      Imp  : constant Node := Get_Resolved_Implementation (Syn_Inst, Expr);
       Assoc_Chain : constant Node := Get_Parameter_Association_Chain (Expr);
       Inter_Chain : constant Node := Get_Interface_Declaration_Chain (Imp);
       Inter : Node;
@@ -2779,7 +2779,7 @@ package body Synth.Vhdl_Oper is
                end if;
 
                Res := Synth_Dynamic_Predefined_Call
-                 (Subprg_Inst, Get_Implementation (Expr), L, R, Expr);
+                 (Subprg_Inst, Imp, L, R, Expr);
             end;
          end if;
       end if;
@@ -2896,7 +2896,7 @@ package body Synth.Vhdl_Oper is
    function Synth_Operator_Function_Call
      (Syn_Inst : Synth_Instance_Acc; Expr : Node) return Valtyp
    is
-      Imp  : constant Node := Get_Implementation (Expr);
+      Imp  : constant Node := Get_Resolved_Implementation (Syn_Inst, Expr);
       Assoc : Node;
       Inter : Node;
       Op1, Op2 : Node;
