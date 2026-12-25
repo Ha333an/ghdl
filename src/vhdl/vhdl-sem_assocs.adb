@@ -868,6 +868,19 @@ package body Vhdl.Sem_Assocs is
             Error_Kind ("add_individual_association_1", Formal);
       end case;
 
+      if Get_Kind (Formal_Object) in Iir_Kind_Indexed_Name
+                                    | Iir_Kind_Slice_Name
+        and then (Get_Kind (Name_To_Object (Get_Prefix (Formal_Object)))
+                    = Iir_Kind_Slice_Name)
+      then
+         --  FIXME: handle cases such as param(5 to 6)(5)
+         Error_Msg_Sem
+           (+Formal, "sorry, element of a slice not supported in a formal");
+         Set_Choice_Staticness (Base_Assoc, None);
+         Iassoc := Null_Iir;
+         return;
+      end if;
+
       --  Add the choices for the indexes/slice/element.
       case Get_Kind (Formal_Object) is
          when Iir_Kind_Indexed_Name =>

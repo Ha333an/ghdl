@@ -3860,6 +3860,12 @@ package body Vhdl.Sem_Names is
             --  FIXME: list of expr.
             Is_Prefix_Object := True;
             Prefix_Type := Get_Type (Prefix);
+            if Prefix_Type = Null_Iir then
+               --  Can happen for an alias.
+               Error_Msg_Sem
+                 (+Attr, "%n cannot be used within its declaration", +Prefix);
+               return Error_Mark;
+            end if;
             case Get_Kind (Prefix_Type) is
                when Iir_Kind_Access_Type_Definition
                  | Iir_Kind_Access_Subtype_Definition =>
@@ -3881,6 +3887,12 @@ package body Vhdl.Sem_Names is
             --  Always constrained as the prefix is an object.
             Is_Prefix_Object := True;
             Prefix_Type := Get_Type (Prefix);
+            if Prefix_Type = Null_Iir then
+               --  Can happen for an alias.
+               Error_Msg_Sem
+                 (+Attr, "%n cannot be used within its declaration", +Prefix);
+               return Error_Mark;
+            end if;
          when Iir_Kind_Range_Array_Attribute
             | Iir_Kind_Reverse_Range_Array_Attribute =>
             --  For names such as pfx'Range'Left.

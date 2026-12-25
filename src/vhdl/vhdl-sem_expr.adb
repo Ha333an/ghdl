@@ -472,7 +472,8 @@ package body Vhdl.Sem_Expr is
          when Iir_Kind_Error =>
             return True;
          when others =>
-            Error_Kind ("is_expression", Expr);
+            --  Units, statements, PSL declarations...
+            return False;
       end case;
    end Is_Expression;
 

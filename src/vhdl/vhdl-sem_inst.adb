@@ -1054,7 +1054,10 @@ package body Vhdl.Sem_Inst is
       --  redirected to the actuals.
       El := Get_Generic_Chain (Inter);
       Inst_El := Get_Generic_Chain (Pkg);
-      while El /= Null_Iir loop
+      while El /= Null_Iir and then Inst_El /= Null_Iir loop
+         --  There can be a mismatch in case of error.
+         exit when Get_Kind (El) /= Get_Kind (Inst_El);
+
          case Get_Kind (El) is
             when Iir_Kind_Interface_Type_Declaration =>
                Actual := Get_Associated_Type
