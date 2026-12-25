@@ -3216,6 +3216,25 @@ package body Synth.Vhdl_Stmts is
       return Res;
    end Synth_Association_Conversion;
 
+   --  Return the interface of INTER_CHAIN corresponding to INTER.  INTER can
+   --  be an instantiated interface, while INTER_CHAIN is the chain of the
+   --  body (see Association_Iterate_Next).
+   function Get_Body_Interface (Inter_Chain : Node; Inter : Node) return Node
+   is
+      Res : Node;
+   begin
+      Res := Inter_Chain;
+      while Res /= Null_Node loop
+         if Res = Inter
+           or else Get_Identifier (Res) = Get_Identifier (Inter)
+         then
+            return Res;
+         end if;
+         Res := Get_Chain (Res);
+      end loop;
+      raise Internal_Error;
+   end Get_Body_Interface;
+
    procedure Synth_Subprogram_Back_Association
      (Subprg_Inst : Synth_Instance_Acc;
       Caller_Inst : Synth_Instance_Acc;
@@ -3238,7 +3257,8 @@ package body Synth.Vhdl_Stmts is
       Assoc := Assoc_Chain;
       Assoc_Inter := Inter_Chain;
       while Is_Valid (Assoc) loop
-         Inter := Get_Association_Interface (Assoc, Assoc_Inter);
+         Inter := Get_Body_Interface
+           (Inter_Chain, Get_Association_Interface (Assoc, Assoc_Inter));
 
          if Is_Copyback_Parameter (Inter)
            and then
@@ -3250,7 +3270,9 @@ package body Synth.Vhdl_Stmts is
             Formal := Get_Formal (Assoc);
             Conv := Get_Formal_Conversion (Assoc);
 
-            if Formal = Null_Node then
+            if Formal = Null_Node
+              or else Get_Whole_Association_Flag (Assoc)
+            then
                Val := Get_Value (Subprg_Inst, Inter);
             else
                Val := Synth_Expression (Subprg_Inst, Formal);
@@ -3559,6 +3581,20 @@ package body Synth.Vhdl_Stmts is
       return Res;
    end Synth_Protected_Call_Instance;
 
+   --  Return True if procedure IMP is known to be pure.
+   function Is_Pure_Procedure (Imp : Node) return Boolean is
+   begin
+      case Get_Kind (Imp) is
+         when Iir_Kind_Procedure_Declaration =>
+            return Get_Purity_State (Imp) = Pure;
+         when Iir_Kind_Procedure_Instantiation_Declaration =>
+            return Is_Pure_Procedure
+              (Get_Named_Entity (Get_Uninstantiated_Subprogram_Name (Imp)));
+         when others =>
+            return False;
+      end case;
+   end Is_Pure_Procedure;
+
    function Synth_Subprogram_Call (Syn_Inst : Synth_Instance_Acc;
                                    Call : Node;
                                    Imp : Node;
@@ -3610,7 +3646,9 @@ package body Synth.Vhdl_Stmts is
             end if;
          else
             --  For procedures.
-            if Ctxt /= null and then Get_Purity_State (Imp) /= Pure then
+            if Ctxt /= null
+              and then not Is_Pure_Procedure (Imp)
+            then
                Set_Instance_Const (Sub_Inst, False);
             end if;
          end if;
@@ -4860,6 +4898,9 @@ package body Synth.Vhdl_Stmts is
       Mark (Proc_Marker, Proc_Pool);
       Instance_Pool := Proc_Pool'Access;
 
+      --  Signals can be assigned by a procedure.
+      Push_Phi;
+
       Synth_Declarations (C.Inst, Decls, True);
 
       Stmt := Get_Sequential_Statement_Chain (Proc);
@@ -4887,6 +4928,8 @@ package body Synth.Vhdl_Stmts is
          Error_Msg_Synth (C.Inst, Proc,
                           "missing wait statement at end of process");
       end if;
+
+      Pop_And_Merge_Phi (Get_Build (C.Inst), Get_Location (Proc));
 
       Finalize_Declarations (C.Inst, Decls);
 

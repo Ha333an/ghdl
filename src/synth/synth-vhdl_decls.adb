@@ -938,6 +938,16 @@ package body Synth.Vhdl_Decls is
          when Iir_Kind_Group_Template_Declaration
            | Iir_Kind_Group_Declaration =>
             null;
+         when Iir_Kinds_Subprogram_Instantiation_Declaration
+           | Iir_Kind_Mode_View_Declaration =>
+            Elab.Vhdl_Decls.Elab_Declaration (Syn_Inst, Decl, Last_Type);
+         when Iir_Kind_Subprogram_Instantiation_Body =>
+            null;
+
+         when Iir_Kind_Package_Instantiation_Body =>
+            Synth_Declarations
+              (Get_Package_Object (Syn_Inst, Decl),
+               Get_Declaration_Chain (Decl), Is_Subprg);
 
          when Iir_Kind_Package_Declaration =>
             declare
@@ -1283,10 +1293,13 @@ package body Synth.Vhdl_Decls is
          when Iir_Kind_Object_Alias_Declaration =>
             null;
          when Iir_Kind_Procedure_Declaration
-           | Iir_Kind_Function_Declaration =>
+           | Iir_Kind_Function_Declaration
+           | Iir_Kind_Procedure_Instantiation_Declaration
+           | Iir_Kind_Function_Instantiation_Declaration =>
             null;
          when Iir_Kind_Procedure_Body
-           | Iir_Kind_Function_Body =>
+           | Iir_Kind_Function_Body
+           | Iir_Kind_Subprogram_Instantiation_Body =>
             null;
          when Iir_Kind_Non_Object_Alias_Declaration
             | Iir_Kind_Attribute_Declaration
@@ -1343,6 +1356,11 @@ package body Synth.Vhdl_Decls is
          when Iir_Kind_Package_Instantiation_Declaration =>
             --  TODO: also finalize ?
             null;
+         when Iir_Kind_Package_Instantiation_Body
+           | Iir_Kind_Mode_View_Declaration
+           | Iir_Kind_Group_Template_Declaration
+           | Iir_Kind_Group_Declaration =>
+            null;
          when Iir_Kind_Use_Clause =>
             null;
          when Iir_Kind_Suspend_State_Declaration =>
@@ -1393,6 +1411,8 @@ package body Synth.Vhdl_Decls is
            | Iir_Kind_Psl_Default_Clock
            | Iir_Kind_Non_Object_Alias_Declaration
            | Iir_Kind_Mode_View_Declaration
+           | Iir_Kind_Group_Template_Declaration
+           | Iir_Kind_Group_Declaration
            | Iir_Kind_Use_Clause =>
             --  Fully handled during elaboration.
             null;
@@ -1402,6 +1422,14 @@ package body Synth.Vhdl_Decls is
             null;
          when Iir_Kind_Package_Instantiation_Declaration =>
             Synth_Concurrent_Package_Instantiation (Syn_Inst, Decl, Top_Level);
+         when Iir_Kind_Package_Instantiation_Body =>
+            --  Handled with the package instantiation declaration.
+            null;
+         when Iir_Kind_Package_Declaration =>
+            Synth_Concurrent_Package_Declaration (Syn_Inst, Decl, Top_Level);
+         when Iir_Kind_Package_Body =>
+            Synth_Concurrent_Package_Body
+              (Syn_Inst, Get_Package (Decl), Decl, Top_Level);
          when Iir_Kind_Attribute_Implicit_Declaration =>
             --  Error will be printed when the attribute is used.
             null;
