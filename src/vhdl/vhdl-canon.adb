@@ -3542,14 +3542,17 @@ package body Vhdl.Canon is
    is
       Parent : constant Iir := Get_Parent (Decl);
    begin
-      if Get_Kind (Parent) /= Iir_Kind_Package_Declaration then
-         --  TODO: also package instantiation ?
-         return True;
-      end if;
-      if not Get_Need_Body (Parent) then
-         return True;
-      end if;
-      return False;
+      case Get_Kind (Parent) is
+         when Iir_Kind_Package_Declaration =>
+            return not Get_Need_Body (Parent);
+         when Iir_Kind_Package_Instantiation_Declaration =>
+            --  The body is in the body of the parent, which is instantiated
+            --  too.
+            return not Get_Need_Body
+              (Get_Uninstantiated_Package_Decl (Parent));
+         when others =>
+            return True;
+      end case;
    end Instantiation_Needs_Immediate_Body_P;
 
    --  Return the new package declaration (if any).

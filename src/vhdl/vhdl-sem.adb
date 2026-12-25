@@ -3459,8 +3459,15 @@ package body Vhdl.Sem is
                end if;
             else
                --  Uninstantiated package.  Maybe macro expanded.
+               --  A package declared in a package declaration can be
+               --  instantiated before the elaboration of its body, in which
+               --  case the body of the instance must be elaborated at the end
+               --  of the body of the enclosing package.  This is possible only
+               --  if it is expanded.
                Set_Macro_Expand_Flag
-                 (Pkg, Is_Package_Macro_Expanded (Pkg));
+                 (Pkg, (Is_Package_Macro_Expanded (Pkg)
+                          or else (Get_Kind (Get_Parent (Pkg))
+                                     = Iir_Kind_Package_Declaration)));
             end if;
          end;
       else
@@ -3469,6 +3476,26 @@ package body Vhdl.Sem is
       end if;
 
       Sem_Declaration_Chain (Pkg);
+
+      if Is_Uninstantiated_Package (Pkg) then
+         --  The instances of a nested uninstantiated package need a body
+         --  that refers to the instance of PKG.
+         declare
+            Decl : Iir;
+         begin
+            Decl := Get_Declaration_Chain (Pkg);
+            while Decl /= Null_Iir loop
+               if Get_Kind (Decl) = Iir_Kind_Package_Declaration
+                 and then Is_Uninstantiated_Package (Decl)
+               then
+                  Set_Macro_Expand_Flag (Pkg, True);
+                  exit;
+               end if;
+               Decl := Get_Chain (Decl);
+            end loop;
+         end;
+      end if;
+
       Mark_Declarations_Elaborated (Pkg, True);
       --  GHDL: subprogram bodies appear in package body.
 
@@ -3627,6 +3654,47 @@ package body Vhdl.Sem is
       return Pkg;
    end Sem_Uninstantiated_Package_Name;
 
+   --  Load the body of nested uninstantiated package PKG, so that it can be
+   --  instantiated by DECL.
+   procedure Load_Nested_Package_Body (Pkg : Iir; Decl : Iir)
+   is
+      Cur_Unit : constant Iir := Get_Library_Unit (Get_Current_Design_Unit);
+      Unit : Iir;
+      Lib_Unit : Iir;
+      Bod : Iir;
+   begin
+      if Get_Package_Body (Pkg) /= Null_Iir or else not Get_Need_Body (Pkg)
+      then
+         --  Already available, or not needed.
+         return;
+      end if;
+
+      Unit := Get_Parent (Pkg);
+      while Get_Kind (Unit) /= Iir_Kind_Design_Unit loop
+         Unit := Get_Parent (Unit);
+      end loop;
+      Lib_Unit := Get_Library_Unit (Unit);
+
+      if Lib_Unit /= Cur_Unit
+        and then Get_Kind (Lib_Unit) = Iir_Kind_Package_Declaration
+        and then (Get_Kind (Cur_Unit) /= Iir_Kind_Package_Body
+                    or else Get_Package (Cur_Unit) /= Lib_Unit)
+      then
+         --  Declared in a different unit.
+         Bod := Libraries.Find_Secondary_Unit (Unit, Null_Identifier);
+         if Bod = Null_Iir then
+            Error_Msg_Sem
+              (+Decl, "cannot instantiate %n as package body of %n not found",
+               (+Pkg, +Lib_Unit));
+            return;
+         end if;
+         Bod := Load_Secondary_Unit (Unit, Null_Identifier, Decl);
+         if Bod /= Null_Iir then
+            Add_Dependence (Bod);
+         end if;
+      end if;
+   end Load_Nested_Package_Body;
+
    --  LRM08 4.9  Package Instantiation Declaration
    procedure Sem_Package_Instantiation_Declaration (Decl : Iir)
    is
@@ -3689,6 +3757,9 @@ package body Vhdl.Sem is
          end if;
       else
          Bod := Null_Iir;
+         if Get_Macro_Expand_Flag (Pkg) then
+            Load_Nested_Package_Body (Pkg, Decl);
+         end if;
       end if;
 
       --  Instantiate the declaration after analyse of the body.  So that

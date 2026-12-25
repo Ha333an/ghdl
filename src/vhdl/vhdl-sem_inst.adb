@@ -696,8 +696,11 @@ package body Vhdl.Sem_Inst is
                      declare
                         Bod : Iir;
                      begin
-                        Bod := Instantiate_Iir (Get_Instance_Package_Body (N),
-                                                False);
+                        --  If the body is not owned, it belongs to the body
+                        --  of the enclosing package and will be instantiated
+                        --  with it.
+                        Bod := Instantiate_Iir
+                          (Get_Owned_Instance_Package_Body (N), False);
                         Set_Owned_Instance_Package_Body (Res, Bod);
                      end;
                   end if;
