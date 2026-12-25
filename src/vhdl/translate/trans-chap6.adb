@@ -1274,7 +1274,9 @@ package body Trans.Chap6 is
          when Iir_Kind_Function_Call
            | Iir_Kind_Simple_Name_Attribute
            | Iir_Kind_Path_Name_Attribute
-           | Iir_Kind_Instance_Name_Attribute =>
+           | Iir_Kind_Instance_Name_Attribute
+           | Iir_Kind_Last_Value_Attribute
+           | Iir_Kind_Driving_Value_Attribute =>
             pragma Assert (Mode = Mode_Value);
             --  This can appear as a prefix of a name, therefore, the
             --  result is always a composite type or an access type.

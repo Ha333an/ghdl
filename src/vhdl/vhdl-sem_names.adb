@@ -206,7 +206,9 @@ package body Vhdl.Sem_Names is
    function Compute_Base_Name (Name : Iir) return Iir is
    begin
       case Get_Kind (Name) is
-         when Iir_Kinds_External_Name =>
+         when Iir_Kinds_External_Name
+           | Iir_Kind_Last_Value_Attribute
+           | Iir_Kind_Driving_Value_Attribute =>
             return Name;
          when others =>
             return Get_Base_Name (Name);
@@ -2683,6 +2685,9 @@ package body Vhdl.Sem_Names is
            | Iir_Kind_Dereference
            | Iir_Kind_Implicit_Dereference
            | Iir_Kind_Attribute_Value
+           | Iir_Kind_Delayed_Attribute
+           | Iir_Kind_Last_Value_Attribute
+           | Iir_Kind_Driving_Value_Attribute
            | Iir_Kind_Function_Call =>
             if Get_Kind (Get_Type (Prefix))
               = Iir_Kind_Protected_Type_Declaration
@@ -3242,6 +3247,8 @@ package body Vhdl.Sem_Names is
             | Iir_Kind_Simple_Name_Attribute
             | Iir_Kind_Path_Name_Attribute
             | Iir_Kind_Instance_Name_Attribute
+            | Iir_Kind_Last_Value_Attribute
+            | Iir_Kind_Driving_Value_Attribute
             | Iir_Kind_Function_Call =>
             Add_Result (Res, Sem_As_Indexed_Or_Slice_Name (Prefix, True));
 

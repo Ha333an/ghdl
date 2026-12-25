@@ -421,7 +421,9 @@ package body Synth.Vhdl_Stmts is
 
          when Iir_Kind_Simple_Name_Attribute
            | Iir_Kind_Path_Name_Attribute
-           | Iir_Kind_Instance_Name_Attribute =>
+           | Iir_Kind_Instance_Name_Attribute
+           | Iir_Kind_Last_Value_Attribute
+           | Iir_Kind_Driving_Value_Attribute =>
             --  The subtype may be anonymous.
             Dest_Base := Synth_Expression_With_Basetype (Syn_Inst, Pfx);
             Dest_Typ := Dest_Base.Typ;
