@@ -16,7 +16,8 @@ check ()
 
 for t in conv1 aggr1 comp1 comp2 range1 indiv1 gpkg1 label1 attr1 const1 target1 aggr2 \
   label2 conf1 slice1 slice2 slice3 attr2 attr3 index1 \
-  alias2 gpkg2 gsub1 acc1 wave1 vunit1; do
+  alias2 gpkg2 gsub1 acc1 wave1 vunit1 \
+  spec1 aggr3 unit1 subt1 attr4 gsub2 psl1; do
   echo "$t: errors expected"
   if "$GHDL" -a $GHDL_STD_FLAGS $t.vhdl > $t.log 2>&1; then
     echo "failure expected"
@@ -24,6 +25,19 @@ for t in conv1 aggr1 comp1 comp2 range1 indiv1 gpkg1 label1 attr1 const1 target1
   fi
   check
 done
+
+#  A new version of a unit with an error.
+analyze replace1.vhdl
+t=replace2
+if "$GHDL" -a $GHDL_STD_FLAGS $t.vhdl > $t.log 2>&1; then
+  echo "failure expected"
+  exit 1
+fi
+if grep -q "circular" $t.log; then
+  echo "incorrect error message"
+  exit 1
+fi
+check
 
 if "$GHDL" --version | grep -q "JIT code generator"; then
   t=alias1

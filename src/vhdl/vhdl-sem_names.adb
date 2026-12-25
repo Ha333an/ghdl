@@ -3560,7 +3560,11 @@ package body Vhdl.Sem_Names is
             --  May appear textually before the statement.
             Set_Is_Forward_Ref (Prefix_Name, True);
          when others =>
-            Error_Kind ("sem_user_attribute", Prefix);
+            if not Is_Error (Prefix) then
+               Error_Msg_Sem
+                 (+Attr, "invalid prefix for user defined attribute");
+            end if;
+            return Error_Mark;
       end case;
 
       Attr_Id := Get_Identifier (Attr);

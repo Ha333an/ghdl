@@ -583,6 +583,10 @@ package body Synth.Vhdl_Expr is
       if T = Obj then
          return True;
       end if;
+      if Obj = null then
+         --  Error already reported.
+         return False;
+      end if;
       case T.Kind is
          when Type_Scalars
            | Type_Access

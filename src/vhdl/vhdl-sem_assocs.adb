@@ -17,6 +17,7 @@ with Vhdl.Evaluation; use Vhdl.Evaluation;
 with Errorout; use Errorout;
 with Vhdl.Errors; use Vhdl.Errors;
 with Flags; use Flags;
+with Vhdl.Nodes_Meta;
 with Types; use Types;
 with Vhdl.Utils; use Vhdl.Utils;
 with Vhdl.Parse;
@@ -2322,6 +2323,12 @@ package body Vhdl.Sem_Assocs is
          --  predefined attribute name that denotes a function, shall be one
          --  of the predefined attributes 'IMAGE, 'VALUE, 'POS, 'VAL, 'SUCC,
          --  'PREV, 'LEFTOF, or 'RIGHTOF.
+         if not Nodes_Meta.Has_Named_Entity (Get_Kind (Actual)) then
+            Error_Msg_Sem
+              (+Actual, "actual of a generic subprogram must be a name");
+            Match := Not_Compatible;
+            return;
+         end if;
          Sem_Name (Actual);
          Res := Get_Named_Entity (Actual);
 
@@ -2523,8 +2530,12 @@ package body Vhdl.Sem_Assocs is
                  (+Assoc, "(type of %n is " & Disp_Type_Of (Actual) & ")",
                   (1 => +Actual));
             end if;
-            Error_Msg_Sem
-              (+Inter, "(type of %n is " & Disp_Type_Of (Inter) & ")", +Inter);
+            if Get_Location (Inter) /= No_Location then
+               --  No location for predefined subprograms.
+               Error_Msg_Sem
+                 (+Inter, "(type of %n is " & Disp_Type_Of (Inter) & ")",
+                  +Inter);
+            end if;
             if In_Conv = Null_Iir and then Out_Conv = Null_Iir then
                Error_Homonym_Types (Actual, Get_Type (Inter));
             end if;

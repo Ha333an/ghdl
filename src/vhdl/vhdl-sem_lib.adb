@@ -373,7 +373,12 @@ package body Vhdl.Sem_Lib is
       Lib_Unit : Iir;
    begin
       if Get_Date (Design_Unit) = Date_Replacing then
-         Error_Msg_Sem (+Loc, "circular reference of %n", +Design_Unit);
+         if Errorout.Nbr_Errors > 0 then
+            --  The new version of the unit has errors.
+            Error_Msg_Sem (+Loc, "%n was not analysed", +Design_Unit);
+         else
+            Error_Msg_Sem (+Loc, "circular reference of %n", +Design_Unit);
+         end if;
          return;
       elsif not Flags.Flag_Elaborate_With_Outdated
         and then Get_Date (Design_Unit) = Date_Parsed

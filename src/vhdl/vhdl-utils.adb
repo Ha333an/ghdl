@@ -1429,6 +1429,14 @@ package body Vhdl.Utils is
             return False;
          when Iir_Kind_Foreign_Vector_Type_Definition =>
             return True;
+         when Iir_Kind_Record_Type_Definition
+           | Iir_Kind_Array_Type_Definition
+           | Iir_Kind_Access_Type_Definition
+           | Iir_Kind_File_Type_Definition
+           | Iir_Kind_Protected_Type_Declaration =>
+            --  The type itself, in case of error (like an invalid resolution
+            --  function).
+            return False;
          when others =>
             Error_Kind ("is_proper_subtype_indication", Def);
       end case;

@@ -21,6 +21,7 @@ with Dyn_Maps;
 with Files_Map;
 
 with Vhdl.Nodes_Priv;
+with Errorout;
 with Vhdl.Nodes_Meta;
 with Vhdl.Sem_Types;
 with Vhdl.Sem_Decls;
@@ -1268,7 +1269,11 @@ package body Vhdl.Sem_Inst is
       El := Chain;
       Inst_El := Inst_Chain;
       while El /= Null_Iir loop
-         pragma Assert (Inst_El /= Null_Iir);
+         if Inst_El = Null_Iir then
+            --  The instance is not complete after an error.
+            pragma Assert (Errorout.Nbr_Errors > 0);
+            return;
+         end if;
          Set_Instance_On_Iir (El, Inst_El);
          El := Get_Chain (El);
          Inst_El := Get_Chain (Inst_El);

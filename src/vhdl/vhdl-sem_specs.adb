@@ -1859,6 +1859,10 @@ package body Vhdl.Sem_Specs is
          pragma Assert (Flags.Flag_Force_Analysis);
          return;
       end if;
+      if Get_Kind (Comp_Name) not in Iir_Kinds_Denoting_Name then
+         Error_Msg_Sem (+Comp_Name, "component name expected");
+         return;
+      end if;
       Comp_Name := Sem_Denoting_Name (Comp_Name);
       Set_Component_Name (Spec, Comp_Name);
       Comp := Get_Named_Entity (Comp_Name);
@@ -1965,6 +1969,10 @@ package body Vhdl.Sem_Specs is
       Component := Get_Component_Name (Conf);
       if Is_Error (Component) then
          pragma Assert (Flags.Flag_Force_Analysis);
+         return;
+      end if;
+      if Get_Kind (Component) not in Iir_Kinds_Denoting_Name then
+         --  Error already reported.
          return;
       end if;
       Component := Get_Named_Entity (Component);

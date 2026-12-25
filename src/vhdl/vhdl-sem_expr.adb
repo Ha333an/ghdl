@@ -4828,6 +4828,8 @@ package body Vhdl.Sem_Expr is
             Error_Class_Match (Unit_Name, "unit");
          end if;
          Set_Named_Entity (Unit_Name, Create_Error_Name (Unit_Name));
+         --  The value cannot be computed.
+         return Create_Error_Expr (Res, Error_Mark);
       else
          --  Note: there is corresponding code for physical literal without
          --  literal (so only the unit) in vhdl.sem_expr.name_to_expression.
@@ -5361,6 +5363,11 @@ package body Vhdl.Sem_Expr is
 
       Obj := Expr;
       loop
+         if Obj = Null_Iir then
+            --  Not analyzed because of an error, already reported.
+            return;
+         end if;
+
          case Get_Kind (Obj) is
             when Iir_Kind_Signal_Declaration
               | Iir_Kind_Variable_Declaration =>
