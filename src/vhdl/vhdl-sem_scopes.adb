@@ -1725,12 +1725,22 @@ package body Vhdl.Sem_Scopes is
       end if;
       Unit := Get_Named_Entity (Name);
       Item := Get_Vunit_Item_Chain (Unit);
+      if Item /= Null_Iir
+        and then Get_Kind (Item) = Iir_Kind_Block_Statement
+        and then Get_Identifier (Item) = Get_Identifier (Unit)
+      then
+         --  UNIT has been canonicalized for simulation: the PSL declarations
+         --  are statements of the block.
+         Item := Get_Concurrent_Statement_Chain (Item);
+      end if;
       while Item /= Null_Iir loop
          case Get_Kind (Item) is
             when Iir_Kind_Psl_Declaration =>
                Potentially_Add_Name (Item);
             when others =>
-               Error_Kind ("add_inherit_spec", Item);
+               Error_Msg_Sem
+                 (+Spec, "only PSL declarations can be inherited");
+               exit;
          end case;
          Item := Get_Chain (Item);
       end loop;

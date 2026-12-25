@@ -4169,8 +4169,8 @@ package body Vhdl.Canon is
          Set_Parent (Item, Blk);
          case Get_Kind (Item) is
             when Iir_Kind_PSL_Inherit_Spec =>
-               Warning_Msg_Elab
-                 (Warnid_Useless, Item, "inherit is ignored in simulation");
+               --  Only PSL declarations are inherited.
+               null;
             when Iir_Kind_Psl_Default_Clock
               | Iir_Kind_Psl_Declaration
               | Iir_Kinds_Psl_Property_Directive
