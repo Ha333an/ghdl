@@ -385,7 +385,9 @@ package body Trans.Chap2 is
       while Decl /= Null_Iir loop
          case Get_Kind (Decl) is
             when Iir_Kind_Function_Declaration
-               | Iir_Kind_Procedure_Declaration =>
+               | Iir_Kind_Procedure_Declaration
+               | Iir_Kinds_Subprogram_Instantiation_Declaration
+               | Iir_Kind_Package_Instantiation_Declaration =>
                return True;
             when Iir_Kind_Function_Body
                | Iir_Kind_Procedure_Body =>

@@ -1839,7 +1839,7 @@ package body Vhdl.Sem_Decls is
 
       Set_Name_Staticness (Alias, Get_Name_Staticness (N_Name));
       Set_Expr_Staticness (Alias, Get_Expr_Staticness (N_Name));
-      if Is_Signal_Object (N_Name) then
+      if Is_Signal_Object (N_Name, True) then
          Set_Type_Has_Signal (N_Type);
       end if;
    end Sem_Object_Alias_Declaration;
@@ -2971,6 +2971,11 @@ package body Vhdl.Sem_Decls is
          when Iir_Kind_Function_Instantiation_Declaration
             | Iir_Kind_Procedure_Instantiation_Declaration =>
             Sem_Subprogram_Instantiation_Declaration (Decl);
+            if Is_Global
+              and then Is_A_Resolution_Function (Decl, Null_Iir)
+            then
+               Set_Resolution_Function_Flag (Decl, True);
+            end if;
 
          when Iir_Kind_Non_Object_Alias_Declaration =>
             --  Added by Sem_Alias_Declaration.  Need to check that no

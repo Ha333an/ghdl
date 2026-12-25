@@ -3,7 +3,12 @@
 . ../../testenv.sh
 
 export GHDL_STD_FLAGS="--std=08 -frelaxed"
-for t in extname01 extname02 extname03 extname04 extname05 extname06; do
+tests="extname02 extname03 extname04 extname05 extname06"
+if "$GHDL" --version | grep -q "JIT code generator"; then
+  #  Packages in the path of an external name.
+  tests="extname01 $tests"
+fi
+for t in $tests; do
   analyze $t.vhdl
   elab_simulate $t
   if "$GHDL" --version | grep -q "JIT code generator"; then

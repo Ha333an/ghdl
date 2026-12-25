@@ -1869,7 +1869,7 @@ package body Trans.Chap4 is
       end if;
 
       Info := Add_Info (Decl, Kind_Alias);
-      if Is_Signal_Name (Decl) then
+      if Is_Signal_Name (Decl, True) then
          Info.Alias_Kind := Mode_Signal;
       else
          Info.Alias_Kind := Mode_Value;
@@ -3433,12 +3433,14 @@ package body Trans.Chap4 is
                   --  FIXME: finalizer
                end if;
             when Iir_Kind_Package_Body =>
-               declare
-                  Nested_Final : Boolean;
-               begin
-                  Elab_Declaration_Chain (Decl, Nested_Final);
-                  Need_Final := Need_Final or Nested_Final;
-               end;
+               if not Is_Uninstantiated_Package (Get_Package (Decl)) then
+                  declare
+                     Nested_Final : Boolean;
+                  begin
+                     Elab_Declaration_Chain (Decl, Nested_Final);
+                     Need_Final := Need_Final or Nested_Final;
+                  end;
+               end if;
 
             when Iir_Kind_Package_Instantiation_Declaration =>
                --  FIXME: finalizers ?

@@ -4514,30 +4514,70 @@ package body Trans.Chap7 is
         Get_Elements_Declaration_List (Get_Base_Type (Aggr_Type));
 
       Stable_Bounds : Mnode;
-      Sub_Bounds : Mnode;
+
+      --  Set for elements that are associated.
+      Done : array (0 .. Flist_Last (Base_El_List)) of Boolean :=
+        (others => False);
+
+      --  Set the bounds of element POS from its association ASSOC.
+      procedure Translate_Element_Bounds (Pos : Natural; Assoc : Iir)
+      is
+         Base_El : constant Iir := Get_Nth_Element (Base_El_List, Pos);
+         Expr : constant Iir := Get_Associated_Expr (Assoc);
+         Sub_Bounds : Mnode;
+         Val : Mnode;
+         Info : Ortho_Info_Acc;
+      begin
+         Done (Pos) := True;
+
+         if not Is_Unbounded_Type (Get_Info (Get_Type (Base_El))) then
+            --  No bounds for this element.
+            return;
+         end if;
+
+         if Get_Kind (Expr) = Iir_Kind_Aggregate then
+            --  Just translate bounds.
+            Sub_Bounds := Chap3.Record_Bounds_To_Element_Bounds
+              (Stable_Bounds, Base_El);
+            Stabilize (Sub_Bounds);
+            Translate_Aggregate_Sub_Bounds (Sub_Bounds, Expr, Mode);
+         else
+            Info := Get_Info (Assoc);
+            if Info = null then
+               --  Eval expr
+               Val := Translate_Expression (Expr);
+               Val := Stabilize (Val);
+               Info := Add_Info (Assoc, Kind_Expr_Eval);
+               Info.Expr_Eval := Val;
+            else
+               --  Already evaluated for another element associated with
+               --  'others'.
+               Val := Info.Expr_Eval;
+            end if;
+
+            --  Copy bounds.
+            Chap3.Copy_Bounds
+              (Chap3.Record_Bounds_To_Element_Bounds (Stable_Bounds, Base_El),
+               Chap3.Get_Composite_Bounds (Val), Get_Type (Expr));
+         end if;
+      end Translate_Element_Bounds;
 
       Pos : Natural;
-      Base_El : Iir;
-      Base_El_Type : Iir;
-
-      Others_Assoc : Iir;
       Assoc : Iir;
-
-      Expr : Iir;
-      Expr_Type : Iir;
-      Val : Mnode;
-      Info : Ortho_Info_Acc;
    begin
       Stable_Bounds := Stabilize (Bounds);
 
-      Others_Assoc := Null_Iir;
       Pos := 0;
       Assoc := Get_Association_Choices_Chain (Aggr);
       while Assoc /= Null_Iir loop
          case Iir_Kinds_Record_Choice (Get_Kind (Assoc)) is
             when Iir_Kind_Choice_By_Others =>
-               Others_Assoc := Assoc;
                pragma Assert (Get_Chain (Assoc) = Null_Iir);
+               for I in Done'Range loop
+                  if not Done (I) then
+                     Translate_Element_Bounds (I, Assoc);
+                  end if;
+               end loop;
                exit;
             when Iir_Kind_Choice_By_None =>
                null;
@@ -4545,44 +4585,11 @@ package body Trans.Chap7 is
                Pos := Natural (Get_Element_Position
                                (Get_Named_Entity (Get_Choice_Name (Assoc))));
          end case;
-         Base_El := Get_Nth_Element (Base_El_List, Pos);
-         Base_El_Type := Get_Type (Base_El);
-         if Is_Unbounded_Type (Get_Info (Base_El_Type)) then
-            --  There are corresponding bounds.
-            Expr := Get_Associated_Expr (Assoc);
-            Expr_Type := Get_Type (Expr);
-            if False
-              and then Get_Constraint_State (Expr_Type) = Fully_Constrained
-            then
-               --  Translate subtype, and copy bounds.
-               raise Internal_Error;
-            else
-               if Get_Kind (Expr) = Iir_Kind_Aggregate then
-                  --  Just translate bounds.
-                  Sub_Bounds := Chap3.Record_Bounds_To_Element_Bounds
-                    (Stable_Bounds, Base_El);
-                  Stabilize (Sub_Bounds);
-                  Translate_Aggregate_Sub_Bounds (Sub_Bounds, Expr, Mode);
-               else
-                  --  Eval expr
-                  Val := Translate_Expression (Expr);
-                  Val := Stabilize (Val);
-                  Info := Add_Info (Assoc, Kind_Expr_Eval);
-                  Info.Expr_Eval := Val;
-
-                  --  Copy bounds.
-                  Chap3.Copy_Bounds
-                    (Chap3.Record_Bounds_To_Element_Bounds
-                       (Stable_Bounds, Base_El),
-                     Chap3.Get_Composite_Bounds (Val), Expr_Type);
-               end if;
-            end if;
-         end if;
+         Translate_Element_Bounds (Pos, Assoc);
 
          Pos := Pos + 1;
          Assoc := Get_Chain (Assoc);
       end loop;
-      pragma Assert (Others_Assoc = Null_Iir);  --  TODO
    end Translate_Record_Aggregate_Bounds;
 
    --  Just create the bounds from AGGR.
