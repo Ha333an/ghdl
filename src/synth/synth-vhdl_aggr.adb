@@ -626,9 +626,14 @@ package body Synth.Vhdl_Aggr is
       Const_P := True;
       Assoc := Assoc_Chain;
       while Is_Valid (Assoc) loop
-         --  If there is a choice expression/range, then the array is
-         --  bounded.
-         pragma Assert (Get_Kind (Assoc) = Iir_Kind_Choice_By_None);
+         if Get_Kind (Assoc) /= Iir_Kind_Choice_By_None then
+            --  If there is a choice expression/range, then the array is
+            --  bounded, except if the bounds of the elements are not known.
+            Error_Msg_Synth
+              (Syn_Inst, Assoc, "bounds of the aggregate are not known");
+            Free_Valtyp_Array (Tab_Res);
+            return No_Valtyp;
+         end if;
          Value := Get_Associated_Expr (Assoc);
          if Get_Element_Type_Flag (Assoc) then
             Val := Synth_Expression_With_Type (Syn_Inst, Value, El_Typ);
@@ -759,6 +764,11 @@ package body Synth.Vhdl_Aggr is
                      return Synth_Aggregate_Array (Syn_Inst, Aggr, Res_Type);
                   when Type_Unbounded_Vector
                     | Type_Unbounded_Array =>
+                     if Aggr_Type.Kind = Type_Array_Unbounded then
+                        --  Use the bounds of the context.
+                        return Synth_Aggregate_Array
+                          (Syn_Inst, Aggr, Aggr_Type);
+                     end if;
                      --  The only possibility is vector elements.
                      pragma Assert (Res_Type.Ulast);
                      return Synth_Aggregate_Array_Concat (Syn_Inst, Aggr,
