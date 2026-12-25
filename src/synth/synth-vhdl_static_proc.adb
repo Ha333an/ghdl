@@ -105,7 +105,9 @@ package body Synth.Vhdl_Static_Proc is
             if Hook_Finish /= null then
                Hook_Finish.all (Syn_Inst, Imp);
             else
-               raise Internal_Error;
+               Error_Msg_Synth
+                 (Syn_Inst, Loc, "call to %n is not synthesizable", +Imp);
+               Set_Error (Syn_Inst);
             end if;
          when Iir_Predefined_Foreign_Textio_Write_Real =>
             Synth_Textio_Write_Real (Syn_Inst, Imp);

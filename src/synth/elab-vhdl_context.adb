@@ -596,6 +596,21 @@ package body Elab.Vhdl_Context is
       Syn_Inst.Uninst_Scope := Get_Ann (Bod);
    end Set_Uninstantiated_Scope;
 
+   function Get_Last_Object (Syn_Inst : Synth_Instance_Acc)
+                            return Object_Slot_Type is
+   begin
+      return Syn_Inst.Elab_Objects;
+   end Get_Last_Object;
+
+   procedure Destroy_Last_Objects (Syn_Inst : Synth_Instance_Acc;
+                                   Last : Object_Slot_Type) is
+   begin
+      for I in Last + 1 .. Syn_Inst.Elab_Objects loop
+         Syn_Inst.Objects (I) := (Kind => Obj_None);
+      end loop;
+      Syn_Inst.Elab_Objects := Last;
+   end Destroy_Last_Objects;
+
    procedure Destroy_Init (D : out Destroy_Type;
                            Syn_Inst : Synth_Instance_Acc) is
    begin
@@ -660,7 +675,12 @@ package body Elab.Vhdl_Context is
       --  Check all objects have been destroyed.
       for I in D.First .. D.Last loop
          if D.Inst.Objects (I).Kind /= Obj_None then
-            raise Internal_Error;
+            if Is_Error (D.Inst) then
+               --  Objects may not have been destroyed after an error.
+               D.Inst.Objects (I) := (Kind => Obj_None);
+            else
+               raise Internal_Error;
+            end if;
          end if;
       end loop;
 

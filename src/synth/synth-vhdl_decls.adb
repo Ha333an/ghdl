@@ -724,11 +724,21 @@ package body Synth.Vhdl_Decls is
          Base := Get_Base_Name (Name);
          exit when Get_Kind (Base) /= Iir_Kind_Object_Alias_Declaration;
          Name := Get_Name (Base);
+         if Get_Kind (Name) in Iir_Kinds_External_Name then
+            --  Use the alias of the external name.
+            exit;
+         end if;
       end loop;
 
       Mark_Expr_Pool (Marker);
 
       Aval := Synth_Expression (Syn_Inst, Base);
+
+      if Aval = No_Valtyp then
+         Set_Error (Syn_Inst);
+         Release_Expr_Pool (Marker);
+         return;
+      end if;
 
       Off := Val.Val.A_Off.Net_Off;
 
