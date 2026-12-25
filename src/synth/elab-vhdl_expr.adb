@@ -71,7 +71,8 @@ package body Elab.Vhdl_Expr is
                                    Aggr : Node) return Valtyp
    is
       Els : constant Iir_Flist := Get_Simple_Aggregate_List (Aggr);
-      Last : constant Natural := Flist_Last (Els);
+      --  Note: can be -1 for a null array.
+      Last : constant Integer := Flist_Last (Els);
       Aggr_Type : constant Node := Get_Type (Aggr);
       Res_Typ : Type_Acc;
       Val : Valtyp;

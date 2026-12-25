@@ -1063,6 +1063,9 @@ package body Synth.Vhdl_Expr is
 
    --  Identify LEFT to/downto RIGHT as:
    --  INP * STEP + WIDTH - 1 + OFF to/downto INP * STEP + OFF
+   --  INP is No_Net if there is no dynamic part: either in case of error
+   --  (then ERROR is true), or for a null slice (WIDTH is 0), or because the
+   --  slice is the whole prefix.
    procedure Synth_Extract_Dyn_Suffix (Syn_Inst : Synth_Instance_Acc;
                                        Ctxt : Context_Acc;
                                        Loc : Node;
@@ -1072,7 +1075,8 @@ package body Synth.Vhdl_Expr is
                                        Inp : out Net;
                                        Step : out Uns32;
                                        Off : out Uns32;
-                                       Width : out Uns32)
+                                       Width : out Uns32;
+                                       Error : out Boolean)
    is
       L_Inp, R_Inp : Net;
       L_Fac, R_Fac : Int32;
@@ -1086,6 +1090,7 @@ package body Synth.Vhdl_Expr is
       Step := 0;
       Off := 0;
       Width := 0;
+      Error := True;
 
       if Left = Right then
          L_Inp := Left;
@@ -1133,7 +1138,23 @@ package body Synth.Vhdl_Expr is
             end if;
       end case;
 
+      if Width > Pfx_Bnd.Len then
+         Error_Msg_Synth
+           (Syn_Inst, Loc, "slice is longer than its prefix");
+         Inp := No_Net;
+         return;
+      end if;
+
+      Error := False;
+
       if Width = 0 then
+         Inp := No_Net;
+         Off := 0;
+         return;
+      end if;
+
+      if Pfx_Bnd.Len = 1 then
+         --  There is only one possible slice.
          Inp := No_Net;
          Off := 0;
          return;
@@ -1380,15 +1401,14 @@ package body Synth.Vhdl_Expr is
 
          Synth_Extract_Dyn_Suffix (Syn_Inst, Ctxt, Name, Pfx_Bnd,
                                    Get_Net (Ctxt, Left), Get_Net (Ctxt, Right),
-                                   Inp, Step, Off.Net_Off, Res_Bnd.Len);
-         if Inp = No_Net then
-            Error := True;
+                                   Inp, Step, Off.Net_Off, Res_Bnd.Len, Error);
+         if Error then
             return;
          end if;
-         if Res_Bnd.Len > Pfx_Bnd.Len then
-            Error_Msg_Synth
-              (Syn_Inst, Name, "slice is longer than its prefix");
-            Error := True;
+         if Inp = No_Net and then Res_Bnd.Len /= 0 then
+            --  The whole prefix (of length 1).
+            pragma Assert (Pfx_Bnd.Len = 1);
+            Res_Bnd := Pfx_Bnd;
             return;
          end if;
          --  The bounds are not known, only the length.  Use normalized bounds,
@@ -1402,6 +1422,10 @@ package body Synth.Vhdl_Expr is
                Res_Bnd := (Dir => Dir_Downto, Left => Int32 (Res_Bnd.Len) - 1,
                            Right => 0, Len => Res_Bnd.Len);
          end case;
+         if Res_Bnd.Len = 0 then
+            --  Null slice.
+            return;
+         end if;
 
          Inp_W := Get_Width (Inp);
          --  FIXME: convert range to offset.

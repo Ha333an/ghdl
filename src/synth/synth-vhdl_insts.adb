@@ -1274,9 +1274,10 @@ package body Synth.Vhdl_Insts is
       end case;
 
       if Res = No_Valtyp then
-         return No_Net;
+         Res_Net := No_Net;
+      else
+         Res_Net := Get_Net (Ctxt, Res);
       end if;
-      Res_Net := Get_Net (Ctxt, Res);
       Release_Expr_Pool (Marker);
 
       return Res_Net;

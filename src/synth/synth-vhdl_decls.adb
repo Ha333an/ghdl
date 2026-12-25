@@ -758,6 +758,11 @@ package body Synth.Vhdl_Decls is
          --  (but not scalar, as it will suppress the alias of the value is
          --   constant - humm).
          Res := Synth_Subtype_Conversion (Syn_Inst, Res, Obj_Typ, True, Decl);
+         if Res = No_Valtyp then
+            Set_Error (Syn_Inst);
+            Release_Expr_Pool (Marker);
+            return;
+         end if;
       end if;
       Res.Typ := Unshare (Res.Typ, Instance_Pool);
       Res := Unshare (Res, Instance_Pool);

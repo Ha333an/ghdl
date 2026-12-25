@@ -911,6 +911,10 @@ package body Synth.Vhdl_Stmts is
          when Target_Simple =>
             Synth_Assignment_Simple (Syn_Inst, Target.Obj, Target.Off, V, Loc);
          when Target_Memory =>
+            if Target.Targ_Type.W = 0 then
+               --  Nothing to do for a null slice.
+               return;
+            end if;
             Synth_Assignment_Memory
               (Syn_Inst, Target.Mem_Obj.Val,
                Target.Mem_Dyn.Pfx_Off.Net_Off, Target.Mem_Dyn.Pfx_Typ,
@@ -940,6 +944,11 @@ package body Synth.Vhdl_Stmts is
       Ctxt : constant Context_Acc := Get_Build (Syn_Inst);
       N : Net;
    begin
+      if Res_Typ.W = 0 then
+         --  Null slice.
+         return Create_Value_Default (Res_Typ);
+      end if;
+
       N := Get_Net (Ctxt, Obj);
       if Res_Typ.W = Obj.Typ.W then
          --  The only possible offset is 0.
@@ -1049,8 +1058,11 @@ package body Synth.Vhdl_Stmts is
 
       Mark_Expr_Pool (Marker);
       Targ := Synth_Target (Syn_Inst, Get_Target (Stmt));
-      Val := Synth_Waveform (Syn_Inst, Wf, Targ.Targ_Type);
-      Synth_Assignment (Syn_Inst, Targ, Val, Stmt);
+      if Targ.Targ_Type /= null then
+         --  No error in the target.
+         Val := Synth_Waveform (Syn_Inst, Wf, Targ.Targ_Type);
+         Synth_Assignment (Syn_Inst, Targ, Val, Stmt);
+      end if;
       Release_Expr_Pool (Marker);
    end Synth_Simple_Signal_Assignment;
 
@@ -2431,6 +2443,10 @@ package body Synth.Vhdl_Stmts is
       else
          --  Actual is a reference.
          Info := Synth_Target (Caller_Inst, Actual);
+         if Info.Targ_Type = null then
+            --  Error in the actual.
+            return No_Valtyp;
+         end if;
       end if;
 
       case Iir_Kinds_Interface_Object_Declaration (Get_Kind (Inter)) is
