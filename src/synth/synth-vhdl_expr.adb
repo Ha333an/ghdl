@@ -1166,8 +1166,23 @@ package body Synth.Vhdl_Expr is
          return;
       end if;
 
-      --  TODO: degenerated dynamic slice.
-      pragma Assert (L_Fac /= 0);
+      if L_Fac = 0 then
+         --  Degenerated dynamic slice: the offset is constant.
+         case Pfx_Bnd.Dir is
+            when Dir_To =>
+               Soff := Pfx_Bnd.Right - L_Add - Int32 (Width) + 1;
+            when Dir_Downto =>
+               Soff := R_Add - Pfx_Bnd.Right;
+         end case;
+         Inp := No_Net;
+         if Soff < 0 or else Uns32 (Soff) + Width > Pfx_Bnd.Len then
+            Error_Msg_Synth (Syn_Inst, Loc, "slice is out of bounds");
+            Error := True;
+         else
+            Off := Uns32 (Soff);
+         end if;
+         return;
+      end if;
 
       case Pfx_Bnd.Dir is
          when Dir_To =>
@@ -1412,9 +1427,25 @@ package body Synth.Vhdl_Expr is
             return;
          end if;
          if Inp = No_Net and then Res_Bnd.Len /= 0 then
-            --  The whole prefix (of length 1).
-            pragma Assert (Pfx_Bnd.Len = 1);
-            Res_Bnd := Pfx_Bnd;
+            --  Constant slice (or the whole prefix if its length is 1).
+            declare
+               Len : constant Int64 := Int64 (Res_Bnd.Len);
+               Soff : constant Int64 := Int64 (Off.Net_Off);
+               L, R : Int64;
+            begin
+               case Pfx_Bnd.Dir is
+                  when Dir_To =>
+                     R := Int64 (Pfx_Bnd.Right) - Soff;
+                     L := R - Len + 1;
+                  when Dir_Downto =>
+                     R := Int64 (Pfx_Bnd.Right) + Soff;
+                     L := R + Len - 1;
+               end case;
+               Synth_Slice_Const_Suffix (Syn_Inst, Expr,
+                                         Name, Pfx_Bnd, Order,
+                                         L, R, Dir,
+                                         El_Typ, Res_Bnd, Off, Error);
+            end;
             return;
          end if;
          --  The bounds are not known, only the length.  Use normalized bounds,
