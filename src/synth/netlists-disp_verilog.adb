@@ -883,9 +883,9 @@ package body Netlists.Disp_Verilog is
       Disp_Template ("    endcase" & NL, Inst);
    end Disp_Pmux;
 
-   --  Display a register with several clocks: one always statement per clock.
-   --  The other clocks and values are given by the chain of registers connected
-   --  to the ELSE input.
+   --  Display a register with several clocks: one always statement per
+   --  clock.  The other clocks and values are given by the chain of registers
+   --  connected to the ELSE input.
    --  Note: there is no priority if several clocks have an edge at the same
    --  time.
    procedure Disp_Multiclock_Dff (Inst : Instance)
