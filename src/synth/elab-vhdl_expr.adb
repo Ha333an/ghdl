@@ -991,6 +991,9 @@ package body Elab.Vhdl_Expr is
                Res : Type_Acc;
             begin
                Res := Exec_Name_Subtype (Syn_Inst, Pfx);
+               if Res = null then
+                  return null;
+               end if;
                Res := Res.Rec.E (Idx + 1).Typ;
                return Res;
             end;
@@ -1000,6 +1003,9 @@ package body Elab.Vhdl_Expr is
                Res : Type_Acc;
             begin
                Res := Exec_Name_Subtype (Syn_Inst, Pfx);
+               if Res = null then
+                  return null;
+               end if;
                return Res.Arr_El;
             end;
          when Iir_Kind_Slice_Name =>
@@ -1014,6 +1020,9 @@ package body Elab.Vhdl_Expr is
                Err : Boolean;
             begin
                Pfx_Typ := Exec_Name_Subtype (Syn_Inst, Get_Prefix (Name));
+               if Pfx_Typ = null then
+                  return null;
+               end if;
                Get_Onedimensional_Array_Bounds (Pfx_Typ, Pfx_Bnd, El_Typ);
                Synth_Slice_Suffix (Syn_Inst, Name, Pfx_Bnd, Pfx_Typ.Wkind,
                                    El_Typ, Res_Bnd, Inp, Sl_Off, Err);
@@ -1032,6 +1041,13 @@ package body Elab.Vhdl_Expr is
             begin
                --  Maybe do not dereference it if its type is known ?
                Val := Synth_Expression (Syn_Inst, Get_Prefix (Name));
+               if Val = No_Valtyp then
+                  return null;
+               end if;
+               if Read_Access (Val) = Null_Heap_Slot then
+                  Error_Msg_Synth (Syn_Inst, Name, "NULL access dereferenced");
+                  return null;
+               end if;
                Obj := Elab.Vhdl_Heap.Synth_Dereference (Read_Access (Val));
                return Obj.Typ;
             end;

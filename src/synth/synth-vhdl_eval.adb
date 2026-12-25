@@ -1138,6 +1138,11 @@ package body Synth.Vhdl_Eval is
               (Boolean'Pos (Boolean'Val (Read_Discrete (Param1))
                               xor Boolean'Val (Read_Discrete (Param2))),
                Res_Typ);
+         when Iir_Predefined_Boolean_Xnor
+            | Iir_Predefined_Bit_Xnor =>
+            return Create_Memory_U8
+              (Boolean'Pos (Read_Discrete (Param1) = Read_Discrete (Param2)),
+               Res_Typ);
 
          when Iir_Predefined_Bit_Condition =>
             return Create_Memory_U8 (Read_U8 (Param1), Param1.Typ);

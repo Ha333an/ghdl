@@ -147,6 +147,12 @@ package body Elab.Vhdl_Types is
    begin
       Typ := Synth_Array_Attribute_Prefix (Syn_Inst, Attr);
 
+      if Typ = null then
+         --  An error has been reported.
+         Set_Error (Syn_Inst);
+         return (Dir => Dir_To, Left => 1, Right => 0, Len => 0);
+      end if;
+
       for I in 2 .. Dim loop
          Typ := Typ.Arr_El;
       end loop;
