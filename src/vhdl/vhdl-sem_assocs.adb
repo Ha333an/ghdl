@@ -1769,6 +1769,46 @@ package body Vhdl.Sem_Assocs is
       end if;
    end Sem_Association_Package_Type_Finish;
 
+   --  Mark the subprograms and the types of CHAIN (the declarations of a
+   --  package) as used.
+   procedure Mark_Declarations_Used (Chain : Iir)
+   is
+      Decl : Iir;
+      Def : Iir;
+   begin
+      Decl := Chain;
+      while Decl /= Null_Iir loop
+         case Get_Kind (Decl) is
+            when Iir_Kinds_Subprogram_Declaration
+              | Iir_Kinds_Subprogram_Instantiation_Declaration =>
+               Sem_Decls.Mark_Subprogram_Used (Decl);
+            when Iir_Kind_Type_Declaration
+              | Iir_Kind_Subtype_Declaration =>
+               if Get_Kind (Decl) = Iir_Kind_Type_Declaration then
+                  Def := Get_Type_Definition (Decl);
+               else
+                  Def := Get_Type (Decl);
+               end if;
+               if Def = Null_Iir then
+                  null;
+               elsif Get_Kind (Def) = Iir_Kind_Protected_Type_Declaration then
+                  Mark_Declarations_Used (Get_Declaration_Chain (Def));
+               elsif Get_Kind (Def) /= Iir_Kind_Incomplete_Type_Definition then
+                  Sem_Types.Set_Type_Has_Signal (Def);
+               end if;
+            when Iir_Kind_Package_Declaration =>
+               if not Is_Uninstantiated_Package (Decl) then
+                  Mark_Declarations_Used (Get_Declaration_Chain (Decl));
+               end if;
+            when Iir_Kind_Package_Instantiation_Declaration =>
+               Mark_Declarations_Used (Get_Declaration_Chain (Decl));
+            when others =>
+               null;
+         end case;
+         Decl := Get_Chain (Decl);
+      end loop;
+   end Mark_Declarations_Used;
+
    procedure Sem_Association_Package
      (Assoc : Iir;
       Inter : Iir;
@@ -1846,6 +1886,11 @@ package body Vhdl.Sem_Assocs is
               & "generic map aspect is not supported");
          return;
       end if;
+
+      --  The declarations of the actual are used through the interface.  The
+      --  uses are only known for the interface, so consider that all the
+      --  declarations are used.
+      Mark_Declarations_Used (Get_Declaration_Chain (Actual));
 
       Match := Fully_Compatible;
 
