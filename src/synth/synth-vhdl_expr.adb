@@ -1533,6 +1533,7 @@ package body Synth.Vhdl_Expr is
    is
       Ctxt        : constant Context_Acc := Get_Build (Syn_Inst);
       Clk         : Net;
+      Clk_Val     : Valtyp;
       Imp         : Node;
       Left, Right : Node;
       Lit         : Valtyp;
@@ -1540,7 +1541,11 @@ package body Synth.Vhdl_Expr is
       Posedge     : Boolean;
       Res         : Net;
    begin
-      Clk := Get_Net (Ctxt, Synth_Expression (Syn_Inst, Prefix));
+      Clk_Val := Synth_Expression (Syn_Inst, Prefix);
+      if Clk_Val = No_Valtyp then
+         return No_Net;
+      end if;
+      Clk := Get_Net (Ctxt, Clk_Val);
       if Clk = No_Net or else Get_Width (Clk) /= 1 then
          Error_Msg_Synth (Syn_Inst, Prefix, "clock is not a single bit");
          return No_Net;

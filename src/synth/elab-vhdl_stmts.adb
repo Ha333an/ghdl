@@ -21,6 +21,7 @@ with Types; use Types;
 with Vhdl.Errors; use Vhdl.Errors;
 with Vhdl.Utils; use Vhdl.Utils;
 
+with Elab.Vhdl_Errors; use Elab.Vhdl_Errors;
 with Elab.Vhdl_Objtypes; use Elab.Vhdl_Objtypes;
 with Elab.Vhdl_Values; use Elab.Vhdl_Values;
 with Elab.Vhdl_Types; use Elab.Vhdl_Types;
@@ -94,6 +95,11 @@ package body Elab.Vhdl_Stmts is
       It_Rng := Get_Subtype_Object (Syn_Inst, Get_Type (Iterator));
       Len := Get_Range_Length (It_Rng.Drange);
       Dval := It_Rng.Drange.Left;
+      if Len > Uns32 (Natural'Last) then
+         Error_Msg_Elab
+           (Syn_Inst, Iterator, "range of generate statement is too large");
+         raise Elaboration_Error;
+      end if;
 
       Gen_Inst := Make_Elab_Generate_Instance
         (Syn_Inst, Stmt, Configs, Natural (Len));

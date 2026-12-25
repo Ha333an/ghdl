@@ -216,7 +216,8 @@ package body Synth.Environment is
                      end loop;
                      Wire_Id_Table.Table (Last) := Wire_Rec;
                   end if;
-               when Wire_Variable =>
+               when Wire_Variable
+                 | Wire_Signal =>
                   --  In case of error.
                   null;
                when others => raise Internal_Error;
