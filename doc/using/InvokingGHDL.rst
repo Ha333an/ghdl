@@ -597,7 +597,7 @@ Some warnings are reported only during analysis, others during elaboration.
 .. option:: --warn-pragma
 .. option:: -Wpragma
 
-  Emit a warning for unknown pragma
+  Emit a warning for unknown pragma, and for PSL in block comments (which is ignored).
 
 .. option:: --warn-nested-comment
 .. option:: -Wnested-comment

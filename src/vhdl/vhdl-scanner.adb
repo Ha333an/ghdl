@@ -1965,7 +1965,17 @@ package body Vhdl.Scanner is
                   Comment_Line_Pos : constant Source_Ptr :=
                     Current_Context.Line_Pos;
                   Prev_Pos : constant Source_Ptr := Current_Context.Prev_Pos;
+                  Id : Name_Id;
                begin
+                  if Flag_Comment_Keyword and then Flag_Psl_Comment then
+                     Scan_Comment_Identifier (Id);
+                     if Id = Std_Names.Name_Psl then
+                        Warning_Msg_Scan
+                          (Warnid_Pragma,
+                           "PSL in a block comment is ignored, use '-- psl'");
+                     end if;
+                     Pos := Comment_Pos + 2;
+                  end if;
                   loop
                      Scan_Block_Comment;
                      exit when Current_Token = Tok_Block_Comment_End
