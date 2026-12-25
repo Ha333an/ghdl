@@ -882,7 +882,7 @@ package body Trans.Chap5 is
                   when Iir_Kind_Association_Element_By_Expression
                     | Iir_Kind_Association_Element_By_Name =>
                      Chap4.Elab_Signal_Declaration_Storage
-                       (Formal, Get_Collapse_Signal_Flag (Assoc));
+                       (Formal, Is_Collapsed_Association (Assoc, Formal));
                end case;
                Close_Temp;
             end if;
@@ -893,7 +893,7 @@ package body Trans.Chap5 is
                when Iir_Kind_Association_Element_By_Expression
                  | Iir_Kind_Association_Element_By_Name =>
                   if Get_Whole_Association_Flag (Assoc) then
-                     if Get_Collapse_Signal_Flag (Assoc) then
+                     if Is_Collapsed_Association (Assoc, Formal) then
                         if Get_Kind (Formal_Base)
                           /= Iir_Kind_Interface_View_Declaration
                         then
