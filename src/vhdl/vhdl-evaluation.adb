@@ -2972,6 +2972,7 @@ package body Vhdl.Evaluation is
            | Iir_Kind_Function_Call
            | Iir_Kind_Attribute_Value
            | Iir_Kind_Attribute_Name
+           | Iir_Kind_Base_Attribute
            | Iir_Kind_Subtype_Attribute
            | Iir_Kind_Element_Attribute =>
             Prefix_Type := Get_Type (Prefix);

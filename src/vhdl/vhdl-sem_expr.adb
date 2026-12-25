@@ -5496,6 +5496,16 @@ package body Vhdl.Sem_Expr is
               | Iir_Kinds_Subprogram_Declaration =>
                --  Not an expression, already reported.
                return;
+            when Iir_Kinds_Library_Unit
+              | Iir_Kind_Library_Declaration
+              | Iir_Kind_Component_Declaration
+              | Iir_Kind_Attribute_Declaration
+              | Iir_Kind_Group_Template_Declaration
+              | Iir_Kind_Group_Declaration
+              | Iir_Kinds_Concurrent_Statement
+              | Iir_Kinds_Sequential_Statement =>
+               --  Likewise.
+               return;
             when others =>
                Error_Kind ("check_read", Obj);
          end case;
