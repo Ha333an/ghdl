@@ -2925,7 +2925,7 @@ package body Vhdl.Sem is
       Xref_Decl (Decl);
 
       Subprg := Sem_Uninstantiated_Subprogram_Name (Decl);
-      if Subprg = Null_Iir or Is_Error (Subprg) then
+      if Subprg = Null_Iir or else Is_Error (Subprg) then
          --  What could be done ?
          return;
       end if;

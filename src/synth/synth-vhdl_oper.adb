@@ -444,6 +444,10 @@ package body Synth.Vhdl_Oper is
       L : constant Net := Get_Net (Ctxt, Left);
       N : Net;
    begin
+      if Left.Typ.W = 0 then
+         --  Nothing to shift.
+         return Create_Value_Net (L, Create_Res_Bound (Left));
+      end if;
       N := Build_Shift_Rotate (Ctxt, Id, L, Get_Net (Ctxt, Right));
       Set_Location (N, Expr);
       return Create_Value_Net (N, Create_Res_Bound (Left));
@@ -2762,6 +2766,20 @@ package body Synth.Vhdl_Oper is
             Param := Get_Value (Subprg_Inst, Inter);
             if not Is_Static (Param.Val) then
                Static := False;
+               if Hook_Signal_Expr = null
+                 and then (Param.Val.Kind = Value_Signal
+                             or else (Param.Val.Kind = Value_Alias
+                                        and then Param.Val.A_Obj.Kind
+                                        = Value_Signal))
+               then
+                  --  For a signal parameter, like in rising_edge.
+                  Error_Msg_Synth
+                    (Syn_Inst, Expr,
+                     "cannot use signal value during elaboration");
+                  Free_Instance (Subprg_Inst);
+                  Areapools.Release (M, Instance_Pool.all);
+                  return No_Valtyp;
+               end if;
                exit;
             end if;
             Inter := Get_Chain (Inter);

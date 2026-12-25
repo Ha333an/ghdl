@@ -3662,6 +3662,17 @@ package body Vhdl.Evaluation is
       --   different from the type of the prefix).
       Prefix := Eval_Static_Expr (Prefix);
 
+      --  If the type of the prefix is not constrained (like the result of a
+      --  function), the bounds are known only now.
+      if Get_Kind (Prefix) in Iir_Kind_String_Literal8
+        | Iir_Kind_Simple_Aggregate
+        and then not Eval_Is_In_Bound
+          (Get_Nth_Element (Get_Index_List (Expr), 0),
+           Get_Index_Type (Get_Type (Prefix), 0))
+      then
+         return Build_Overflow (Expr, Get_Type (Expr));
+      end if;
+
       case Get_Kind (Prefix) is
          when Iir_Kind_Aggregate =>
             return Eval_Indexed_Aggregate (Prefix, Expr);

@@ -1348,7 +1348,8 @@ package body Vhdl.Sem_Specs is
                --  enclosing the disconnection specification.
                --  FIXME: todo.
             elsif not Is_Error (El)
-              and then Get_Designated_Entity (El) /= Error_Mark
+              and then (Get_Kind (El) not in Iir_Kinds_Denoting_Name
+                          or else Get_Named_Entity (El) /= Error_Mark)
             then
                Error_Msg_Sem (+El, "name must designate a signal");
             end if;
@@ -1444,7 +1445,8 @@ package body Vhdl.Sem_Specs is
                --  enclosing the step limit specification.
                --  FIXME: todo.
             elsif not Is_Error (El)
-              and then Get_Designated_Entity (El) /= Error_Mark
+              and then (Get_Kind (El) not in Iir_Kinds_Denoting_Name
+                          or else Get_Named_Entity (El) /= Error_Mark)
             then
                Error_Msg_Sem (+El, "name must designate a quantity");
             end if;

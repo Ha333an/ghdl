@@ -2885,8 +2885,11 @@ package body Synth.Vhdl_Expr is
                Res := Create_Value_Memory (Typ, Current_Pool);
                if not In_Range (Typ.Drange, V) then
                   Error_Msg_Synth (Syn_Inst, Expr, "literal out of range");
+                  --  Use a valid value, as V may not fit.
+                  Write_Discrete (Res, Typ.Drange.Left);
+               else
+                  Write_Discrete (Res, V);
                end if;
-               Write_Discrete (Res, V);
                return Res;
             end;
          when Iir_Kind_Floating_Point_Literal =>

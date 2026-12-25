@@ -76,9 +76,16 @@ package body Elab.Vhdl_Files is
                                 Len : out Natural;
                                 Status : out Op_Status)
    is
-      Name : constant Valtyp := Strip_Alias_Const (Val);
-      pragma Unreferenced (Val);
+      Name : Valtyp;
    begin
+      if Val = No_Valtyp then
+         --  After an error.
+         Len := 0;
+         Status := Op_Filename_Error;
+         return;
+      end if;
+
+      Name := Strip_Alias_Const (Val);
       Len := Natural (Name.Typ.Abound.Len);
 
       if Len >= Res'Length - 1 then

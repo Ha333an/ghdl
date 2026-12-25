@@ -1217,6 +1217,10 @@ package body Synth.Vhdl_Insts is
          --   2. synth expression
          V := Synth_Single_Input_Assoc
            (Syn_Inst, Typ, Syn_Inst, Get_Actual (Iassoc), Iassoc);
+         if V = No_Valtyp then
+            --  After an error.
+            V := Create_Value_Net (Build_Const_X (Ctxt, Typ.W), Typ);
+         end if;
 
          --   3. save in a table
          Value_Offset_Tables.Append (Els, (Offs.Net_Off, V));
