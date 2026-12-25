@@ -913,6 +913,12 @@ package body Synth.Vhdl_Expr is
 
          Bnd := Get_Array_Bound (El_Typ);
 
+         if Bnd.Len = 0 then
+            Error_Msg_Synth (Syn_Inst, Idx_Expr, "indexing a null array");
+            Error := True;
+            return;
+         end if;
+
          Stride := El_Typ.W / Bnd.Len;
 
          if Is_Static_Val (Idx_Val.Val) then
