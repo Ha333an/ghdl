@@ -707,7 +707,9 @@ package body Vhdl.Sem_Assocs is
             Set_Choice_Staticness (Base_Assoc, None);
          end if;
 
-         if Get_Type (Index) = Null_Iir
+         if Is_Error (Index)
+           or else Get_Kind (Index) = Iir_Kind_Overflow_Literal
+           or else Get_Type (Index) = Null_Iir
            or else (Get_Kind (Get_Base_Type (Get_Type (Index)))
                       not in Iir_Kinds_Discrete_Type_Definition)
          then

@@ -20,7 +20,7 @@ for t in conv1 aggr1 comp1 comp2 range1 indiv1 gpkg1 label1 attr1 const1 target1
   spec1 aggr3 unit1 subt1 attr4 gsub2 psl1 \
   psl2 psl3 vunit2 gsub3 use1 wave2 \
   alias3 label3 gpkg3 indiv2 indiv3 mdimstr3 target2 \
-  disc1 gensub1 use2; do
+  disc1 gensub1 use2 index2; do
   echo "$t: errors expected"
   if "$GHDL" -a $GHDL_STD_FLAGS $t.vhdl > $t.log 2>&1; then
     echo "failure expected"
