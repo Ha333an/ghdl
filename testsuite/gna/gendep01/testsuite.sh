@@ -5,9 +5,9 @@
 GHDL_STD_FLAGS=--std=08
 
 #  Generic subprograms in entities are supported only with the JIT.
-tests="1 2 4"
+tests="1 2 4 5"
 if "$GHDL" --version | grep -q "JIT code generator"; then
-  tests="1 2 3 4"
+  tests="1 2 3 4 5"
 fi
 
 for i in $tests; do

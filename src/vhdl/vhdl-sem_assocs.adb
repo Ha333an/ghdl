@@ -47,42 +47,8 @@ package body Vhdl.Sem_Assocs is
          when Iir_Kind_Interface_Type_Declaration =>
             N_Assoc := Create_Iir (Iir_Kind_Association_Element_Type);
             if Get_Kind (Actual) = Iir_Kind_Parenthesis_Name then
-               --  Convert parenthesis name to array subtype.
-               declare
-                  N_Actual : Iir;
-                  Sub_Assoc : Iir;
-                  Indexes : Iir_List;
-                  Old : Iir;
-               begin
-                  N_Actual := Create_Iir (Iir_Kind_Array_Subtype_Definition);
-                  Location_Copy (N_Actual, Actual);
-                  Set_Subtype_Type_Mark (N_Actual, Get_Prefix (Actual));
-                  Sub_Assoc := Get_Association_Chain (Actual);
-                  Indexes := Create_Iir_List;
-                  while Is_Valid (Sub_Assoc) loop
-                     if Get_Kind (Sub_Assoc)
-                       /= Iir_Kind_Association_Element_By_Expression
-                     then
-                        Error_Msg_Sem
-                          (+Sub_Assoc, "index constraint must be a range");
-                     else
-                        if Get_Formal (Sub_Assoc) /= Null_Iir then
-                           Error_Msg_Sem
-                             (+Sub_Assoc, "formal part not allowed");
-                        end if;
-                        Append_Element (Indexes, Get_Actual (Sub_Assoc));
-                     end if;
-                     Old := Sub_Assoc;
-                     Sub_Assoc := Get_Chain (Sub_Assoc);
-                     Free_Iir (Old);
-                  end loop;
-                  Old := Actual;
-                  Free_Iir (Old);
-                  Set_Index_Constraint_List
-                    (N_Actual, List_To_Flist (Indexes));
-                  Set_Has_Array_Constraint_Flag (N_Actual, True);
-                  Actual := N_Actual;
-               end;
+               --  Convert parenthesis name to a composite subtype.
+               Actual := Vhdl.Parse.Name_To_Type_Mark (Actual);
             end if;
          when Iir_Kinds_Interface_Subprogram_Declaration =>
             N_Assoc := Create_Iir (Iir_Kind_Association_Element_Subprogram);

@@ -46,6 +46,11 @@ package Vhdl.Parse is
    --  Emit an error message if the string is not an operator name.
    function String_To_Operator_Symbol (Str : Iir) return Iir;
 
+   --  Convert NAME (parsed as an expression) to a type mark or to a subtype
+   --  indication.
+   --  Emit an error message if NAME doesn't have the form of a type mark.
+   function Name_To_Type_Mark (Name : Iir) return Iir;
+
    --  Parse a single design unit.
    --  The scanner must have been initialized, however, the current_token
    --  shouldn't have been set.
