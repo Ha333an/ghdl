@@ -775,8 +775,13 @@ package body Synth.Vhdl_Stmts is
             Phi_Assign_Net (Ctxt, W, Get_Net (Ctxt, V), Off.Net_Off);
          end if;
       else
-         pragma Assert (Is_Static (V.Val));
-         --  Maybe the error message is too cryptic ?
+         if not Is_Static (V.Val) then
+            --  In a process which is executed only once.
+            Error_Msg_Synth
+              (Syn_Inst, Loc, "assignment of a non-static value to a static "
+                 & "variable");
+            return;
+         end if;
          Copy_Memory (Targ.Val.Mem + Off.Mem_Off, Get_Memory (V), V.Typ.Sz);
       end if;
    end Synth_Assignment_Simple;
@@ -4292,7 +4297,13 @@ package body Synth.Vhdl_Stmts is
          Release_Expr_Pool (Marker);
          return;
       end if;
-      pragma Assert (Is_Static (Cond.Val));
+      if not Is_Static (Cond.Val) then
+         --  In a process which is executed only once.
+         Error_Msg_Synth
+           (Inst, Stmt, "assertion on a signal not allowed here");
+         Release_Expr_Pool (Marker);
+         return;
+      end if;
       Strip_Const (Cond);
       C := Read_Discrete (Cond) = 1;
       Release_Expr_Pool (Marker);
