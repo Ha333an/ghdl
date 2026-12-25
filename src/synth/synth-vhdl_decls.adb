@@ -394,11 +394,24 @@ package body Synth.Vhdl_Decls is
               | Iir_Kind_File_Declaration
               | Iir_Kind_Package_Declaration
               | Iir_Kind_Package_Body
+              | Iir_Kind_Package_Instantiation_Declaration
+              | Iir_Kind_Package_Instantiation_Body
+              | Iir_Kind_Object_Alias_Declaration
+              | Iir_Kind_Non_Object_Alias_Declaration
+              | Iir_Kind_Attribute_Declaration
+              | Iir_Kind_Attribute_Implicit_Declaration
+              | Iir_Kind_Attribute_Specification
+              | Iir_Kind_Protected_Type_Body
               | Iir_Kind_Function_Declaration
-              | Iir_Kind_Procedure_Declaration =>
+              | Iir_Kind_Procedure_Declaration
+              | Iir_Kinds_Subprogram_Instantiation_Declaration =>
                Elab.Vhdl_Decls.Elab_Declaration (Obj_Inst, Decl, Last_Type);
             when Iir_Kind_Function_Body
-              | Iir_Kind_Procedure_Body =>
+              | Iir_Kind_Procedure_Body
+              | Iir_Kind_Suspend_State_Declaration
+              | Iir_Kind_Use_Clause
+              | Iir_Kind_Group_Template_Declaration
+              | Iir_Kind_Group_Declaration =>
                null;
             when others => Vhdl.Errors.Error_Kind ("create_protected_object",
                                                    Decl);
