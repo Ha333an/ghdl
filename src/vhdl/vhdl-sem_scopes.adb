@@ -1236,10 +1236,12 @@ package body Vhdl.Sem_Scopes is
 --             end if;
 
          when Iir_Kind_Procedure_Body
-           | Iir_Kind_Function_Body =>
+           | Iir_Kind_Function_Body
+           | Iir_Kind_Subprogram_Instantiation_Body =>
             null;
 
-         when Iir_Kind_Package_Body =>
+         when Iir_Kind_Package_Body
+           | Iir_Kind_Package_Instantiation_Body =>
             null;
 
          when Iir_Kind_Attribute_Specification

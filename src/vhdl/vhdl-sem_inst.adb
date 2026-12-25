@@ -1775,7 +1775,8 @@ package body Vhdl.Sem_Inst is
       Set_Declaration_Chain
         (Res, Instantiate_Iir_Chain (Get_Declaration_Chain (Bod)));
       Set_Attribute_Value_Chain
-        (Res, Instantiate_Iir_Chain (Get_Attribute_Value_Chain (Bod)));
+        (Res, Instantiate_Iir (Get_Attribute_Value_Chain (Bod), True));
+      Instantiate_Attribute_Value_Chain (Res);
       Set_Package (Res, Inst);
       Set_Identifier (Res, Get_Identifier (Inst));
 
@@ -1828,7 +1829,8 @@ package body Vhdl.Sem_Inst is
       Set_Sequential_Statement_Chain
         (Res, Instantiate_Iir_Chain (Get_Sequential_Statement_Chain (Bod)));
       Set_Attribute_Value_Chain
-        (Res, Instantiate_Iir_Chain (Get_Attribute_Value_Chain (Bod)));
+        (Res, Instantiate_Iir (Get_Attribute_Value_Chain (Bod), True));
+      Instantiate_Attribute_Value_Chain (Res);
       Set_Subprogram_Specification (Res, Inst);
 
       --  Restore.

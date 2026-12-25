@@ -1,0 +1,10 @@
+package declreg01_xp is constant xc : integer := 9;
+  end;
+  package declreg01_xg is generic (n : integer;
+  type t);
+  function f (x : t) return integer;
+  end;
+  package body declreg01_xg is constant k : integer := 3;
+  function f (x : t) return integer is begin return n + k;
+  end;
+  end;

@@ -65,7 +65,15 @@ package body Trans.Chap14 is
             declare
                Pfx : constant Iir := Get_Prefix (Name);
                Pfx_Type : constant Iir := Get_Type (Pfx);
+               El_Type : constant Iir := Get_Element_Subtype
+                 (Get_Base_Type (Pfx_Type));
             begin
+               if Is_Fully_Constrained_Type (El_Type) then
+                  --  The bounds of the prefix don't have the bounds of the
+                  --  element.
+                  Res := T2M (El_Type, Mode_Value);
+                  return Chap3.Get_Composite_Bounds (Res);
+               end if;
                Res := Translate_Name_Bounds (Pfx);
                Res := Chap3.Array_Bounds_To_Element_Bounds (Res, Pfx_Type);
                return Res;

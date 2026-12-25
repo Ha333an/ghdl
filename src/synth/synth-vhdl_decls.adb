@@ -527,6 +527,7 @@ package body Synth.Vhdl_Decls is
                Elab.Vhdl_Decls.Elab_Declaration (Obj_Inst, Decl, Last_Type);
             when Iir_Kind_Function_Body
               | Iir_Kind_Procedure_Body
+              | Iir_Kind_Subprogram_Instantiation_Body
               | Iir_Kind_Suspend_State_Declaration
               | Iir_Kind_Use_Clause
               | Iir_Kind_Group_Template_Declaration
@@ -674,7 +675,9 @@ package body Synth.Vhdl_Decls is
       Init : Valtyp;
       Val : Valtyp;
    begin
-      if Get_Kind (Get_Parent (Decl)) = Iir_Kind_Package_Declaration then
+      if Get_Kind (Get_Parent (Decl)) in Iir_Kind_Package_Declaration
+        | Iir_Kind_Package_Instantiation_Declaration
+      then
          Error_Msg_Synth
            (Syn_Inst, Decl, "signals in packages are not supported");
          return;

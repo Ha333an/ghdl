@@ -2109,6 +2109,14 @@ package body Vhdl.Sem is
       if Flags.Vhdl_Std >= Vhdl_02
         and then Is_Subprogram_Method (Subprg)
       then
+         if Nbr_Interfaces in 1 .. 2
+           and then (Get_Kind (Get_Parent (Subprg))
+                       = Iir_Kind_Protected_Type_Body)
+         then
+            --  Can be a subprogram local to the body, which is not a method.
+            --  The declaration of the methods was already checked.
+            return;
+         end if;
          Nbr_Interfaces := Nbr_Interfaces + 1;
       else
          Is_Method := False;
@@ -3609,17 +3617,30 @@ package body Vhdl.Sem is
       if Is_Uninstantiated_Package (Pkg) then
          --  The instances of a nested uninstantiated package need a body
          --  that refers to the instance of PKG.
+         --  Likewise for the body of a nested instance which is expanded.
          declare
             Decl : Iir;
+            Uninst : Iir;
          begin
             Decl := Get_Declaration_Chain (Pkg);
             while Decl /= Null_Iir loop
-               if Get_Kind (Decl) = Iir_Kind_Package_Declaration
-                 and then Is_Uninstantiated_Package (Decl)
-               then
-                  Set_Macro_Expand_Flag (Pkg, True);
-                  exit;
-               end if;
+               case Get_Kind (Decl) is
+                  when Iir_Kind_Package_Declaration =>
+                     if Is_Uninstantiated_Package (Decl) then
+                        Set_Macro_Expand_Flag (Pkg, True);
+                        exit;
+                     end if;
+                  when Iir_Kind_Package_Instantiation_Declaration =>
+                     Uninst := Get_Uninstantiated_Package_Decl (Decl);
+                     if not Is_Error (Uninst)
+                       and then Get_Macro_Expand_Flag (Uninst)
+                     then
+                        Set_Macro_Expand_Flag (Pkg, True);
+                        exit;
+                     end if;
+                  when others =>
+                     null;
+               end case;
                Decl := Get_Chain (Decl);
             end loop;
          end;

@@ -1166,9 +1166,7 @@ package body Vhdl.Sem_Decls is
       --  LRM93 4.3.1.1
       --  The corresponding full constant declaration, which defines the value
       --  of the constant, must appear in the body of the package.
-      if Get_Kind (Get_Library_Unit (Get_Current_Design_Unit))
-        /= Iir_Kind_Package_Body
-      then
+      if Get_Kind (Get_Parent (Decl)) /= Iir_Kind_Package_Body then
          Error_Msg_Sem
            (+Decl, "full constant declaration must appear in package body");
       end if;

@@ -388,6 +388,9 @@ package body Elab.Vhdl_Decls is
                                Last_Type : in out Node)
    is
       use Synth.Vhdl_Decls;
+      --  The pool is not empty for the declarations of a subprogram called
+      --  while evaluating an expression.
+      Was_Empty : constant Boolean := Is_Expr_Pool_Empty;
    begin
       case Get_Kind (Decl) is
          when Iir_Kind_Variable_Declaration =>
@@ -503,7 +506,7 @@ package body Elab.Vhdl_Decls is
          when others => Vhdl.Errors.Error_Kind ("elab_declaration", Decl);
       end case;
 
-      pragma Assert (Is_Expr_Pool_Empty);
+      pragma Assert (not Was_Empty or else Is_Expr_Pool_Empty);
    end Elab_Declaration;
 
    procedure Elab_Declarations (Syn_Inst : Synth_Instance_Acc; Decls : Iir)
