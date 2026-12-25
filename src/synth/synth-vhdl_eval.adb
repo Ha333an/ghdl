@@ -1134,12 +1134,30 @@ package body Synth.Vhdl_Eval is
 
          when Iir_Predefined_Integer_Negation
            | Iir_Predefined_Physical_Negation =>
-            return Create_Memory_Discrete
-              (-Read_Discrete (Param1), Param1.Typ);
+            declare
+               Res : Int64;
+            begin
+               Res := -Read_Discrete (Param1);
+               Check_Integer_Overflow (Inst, Res, Param1.Typ, Expr);
+               return Create_Memory_Discrete (Res, Param1.Typ);
+            exception
+               when Constraint_Error =>
+                  Error_Msg_Synth (Inst, Expr, "arithmetic overflow");
+                  return Null_Memtyp;
+            end;
          when Iir_Predefined_Integer_Absolute
            | Iir_Predefined_Physical_Absolute =>
-            return Create_Memory_Discrete
-              (abs Read_Discrete (Param1), Param1.Typ);
+            declare
+               Res : Int64;
+            begin
+               Res := abs Read_Discrete (Param1);
+               Check_Integer_Overflow (Inst, Res, Param1.Typ, Expr);
+               return Create_Memory_Discrete (Res, Param1.Typ);
+            exception
+               when Constraint_Error =>
+                  Error_Msg_Synth (Inst, Expr, "arithmetic overflow");
+                  return Null_Memtyp;
+            end;
          when Iir_Predefined_Integer_Identity
            | Iir_Predefined_Physical_Identity =>
             return Unshare (Param1);
@@ -1259,6 +1277,10 @@ package body Synth.Vhdl_Eval is
                Res := Read_Discrete (Param1) + Read_Discrete (Param2);
                Check_Integer_Overflow (Inst, Res, Res_Typ, Expr);
                return Create_Memory_Discrete (Res, Res_Typ);
+            exception
+               when Constraint_Error =>
+                  Error_Msg_Synth (Inst, Expr, "arithmetic overflow");
+                  return Null_Memtyp;
             end;
          when Iir_Predefined_Integer_Minus
             | Iir_Predefined_Physical_Minus =>
@@ -1268,6 +1290,10 @@ package body Synth.Vhdl_Eval is
                Res := Read_Discrete (Param1) - Read_Discrete (Param2);
                Check_Integer_Overflow (Inst, Res, Res_Typ, Expr);
                return Create_Memory_Discrete (Res, Res_Typ);
+            exception
+               when Constraint_Error =>
+                  Error_Msg_Synth (Inst, Expr, "arithmetic overflow");
+                  return Null_Memtyp;
             end;
          when Iir_Predefined_Integer_Mul
            | Iir_Predefined_Physical_Integer_Mul
@@ -1278,6 +1304,10 @@ package body Synth.Vhdl_Eval is
                Res := Read_Discrete (Param1) * Read_Discrete (Param2);
                Check_Integer_Overflow (Inst, Res, Res_Typ, Expr);
                return Create_Memory_Discrete (Res, Res_Typ);
+            exception
+               when Constraint_Error =>
+                  Error_Msg_Synth (Inst, Expr, "arithmetic overflow");
+                  return Null_Memtyp;
             end;
          when Iir_Predefined_Universal_I_R_Mul =>
             return Create_Memory_Fp64

@@ -2644,9 +2644,25 @@ package body Synth.Vhdl_Expr is
          when Iir_Kind_Type_Conversion =>
             return Synth_Type_Conversion (Syn_Inst, Expr);
          when Iir_Kind_Qualified_Expression =>
-            return Synth_Expression_With_Type
-              (Syn_Inst, Get_Expression (Expr),
-               Get_Subtype_Object (Syn_Inst, Get_Type (Get_Type_Mark (Expr))));
+            declare
+               Qtyp : constant Type_Acc := Get_Subtype_Object
+                 (Syn_Inst, Get_Type (Get_Type_Mark (Expr)));
+               Res : Valtyp;
+            begin
+               Res := Synth_Expression_With_Type
+                 (Syn_Inst, Get_Expression (Expr), Qtyp);
+               if Res /= No_Valtyp
+                 and then Res.Typ.Kind in Type_Scalars
+                 and then Is_Static (Res.Val)
+               then
+                  --  LRM08 9.3.5 Qualified expressions
+                  --  [...] it checks that the value belongs to the subtype
+                  --  denoted by the type mark.
+                  Res := Synth_Subtype_Conversion
+                    (Syn_Inst, Res, Qtyp, False, Expr);
+               end if;
+               return Res;
+            end;
          when Iir_Kind_Function_Call =>
             declare
                Imp : Node;
