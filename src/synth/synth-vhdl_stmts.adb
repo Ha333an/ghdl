@@ -2672,6 +2672,11 @@ package body Synth.Vhdl_Stmts is
          begin
             Synth_Individual_Formal
               (Caller_Inst, Formal_Typ, Formal, Form_Typ, Form_Off);
+            if Form_Typ = null then
+               --  Error (index or slice of the formal).
+               Free_Assoc_Array (Assocs);
+               return No_Valtyp;
+            end if;
 
             if Inter_Kind = Iir_Kind_Interface_Constant_Declaration then
                Act_Base := Synth_Expression_With_Type
@@ -2685,7 +2690,11 @@ package body Synth.Vhdl_Stmts is
             end if;
             if Get_Actual_Conversion (Assoc) /= Null_Node then
                --  TODO
-               raise Internal_Error;
+               Error_Msg_Synth
+                 (Caller_Inst, Assoc, "conversion in an individual "
+                    & "association is not supported");
+               Free_Assoc_Array (Assocs);
+               return No_Valtyp;
             end if;
             --  Reshape or add bounds to the formal type.
             Synth_Individual_Formal_Type
@@ -2740,8 +2749,13 @@ package body Synth.Vhdl_Stmts is
 
       Formal_Typ := Unshare_Type_Instance (Formal_Typ, Inter_Typ);
 
-      --  4. If static: build mem, if in: build net, if out: build concat
-      if Static then
+      --  4. If static: build mem, otherwise build a net.
+      if Inter_Kind = Iir_Kind_Interface_Variable_Declaration
+        and then Get_Mode (Inter) = Iir_Out_Mode
+      then
+         --  The initial value is the default one, not the actual.
+         Res := Unshare (Create_Value_Default (Formal_Typ), Instance_Pool);
+      elsif Static then
          Res := Create_Value_Memory (Formal_Typ, Instance_Pool);
          for I in Assocs'Range loop
             declare
@@ -2755,7 +2769,9 @@ package body Synth.Vhdl_Stmts is
       elsif Flags.Flag_Simulation then
          Res := Hook_Create_Value_For_Signal_Individual_Assocs
            (Subprg_Inst, Assocs.all, Formal_Typ);
-      elsif Get_Mode (Inter) = Iir_In_Mode then
+      else
+         --  For out and inout signals, this is the value read by the
+         --  subprogram.  See Synth_Individual_Signal_Wire.
          declare
             use Netlists.Concats;
             Ctxt : constant Context_Acc := Get_Build (Caller_Inst);
@@ -2780,8 +2796,6 @@ package body Synth.Vhdl_Stmts is
             Build (Ctxt, Concat, +First_Assoc, Res_N);
             Res := Create_Value_Net (Res_N, Formal_Typ, Instance_Pool);
          end;
-      else
-         raise Internal_Error;
       end if;
 
       Free_Assoc_Array (Assocs);
@@ -2852,9 +2866,112 @@ package body Synth.Vhdl_Stmts is
       Synth_Subprogram_Associations (Subprg_Inst, Caller_Inst, Init, Call_Loc);
    end Synth_Subprogram_Associations;
 
+   --  Return True if ASSOC is the head of the individual association of an
+   --  out or inout signal.  Such a signal is not passed by reference but uses
+   --  a specific wire, which is copied back.
+   function Is_Individual_Signal_Assoc (Inter : Node; Assoc : Node)
+                                       return Boolean is
+   begin
+      return not Flags.Flag_Simulation
+        and then Assoc /= Null_Node
+        and then (Get_Kind (Assoc)
+                    = Iir_Kind_Association_Element_By_Individual)
+        and then Get_Kind (Inter) = Iir_Kind_Interface_Signal_Declaration
+        and then Get_Mode (Inter) in Iir_Out_Modes;
+   end Is_Individual_Signal_Assoc;
+
+   --  Create the wire for out/inout signal INTER associated individually.
+   --  Reading the wire gives VAL (the actuals).  The assigned value is
+   --  initialized with the value currently assigned to the actuals, as the
+   --  subprogram may not assign all the elements.
+   function Synth_Individual_Signal_Wire (Subprg_Inst : Synth_Instance_Acc;
+                                          Caller_Inst : Synth_Instance_Acc;
+                                          Inter : Node;
+                                          First_Assoc : Node;
+                                          Val : Valtyp) return Valtyp
+   is
+      Ctxt : constant Context_Acc := Get_Build (Subprg_Inst);
+      Wire : Wire_Id;
+      Assoc : Node;
+      Info : Target_Info;
+      Obj : Valtyp;
+      Off : Value_Offsets;
+      Form_Typ : Type_Acc;
+      Form_Off : Value_Offsets;
+      Marker : Mark_Type;
+   begin
+      Mark_Expr_Pool (Marker);
+
+      Wire := Alloc_Wire (Wire_Signal, (Inter, Val.Typ));
+      Set_Wire_Gate (Wire, Get_Net (Ctxt, Val));
+
+      Assoc := Get_Chain (First_Assoc);
+      for I in 1 .. Count_Individual_Associations (Inter, First_Assoc) loop
+         Synth_Individual_Formal
+           (Caller_Inst, Val.Typ, Get_Formal (Assoc), Form_Typ, Form_Off);
+         Info := Synth_Target (Caller_Inst, Get_Actual (Assoc));
+         if Info.Kind /= Target_Simple then
+            Error_Msg_Synth
+              (Caller_Inst, Assoc, "actual signal must be a static name");
+         else
+            Obj := Info.Obj;
+            Off := Info.Off;
+            if Obj.Val.Kind = Value_Alias then
+               Off := Off + Obj.Val.A_Off;
+               Obj := (Obj.Val.A_Typ, Obj.Val.A_Obj);
+            end if;
+            if Form_Typ.W > 0 then
+               Phi_Assign_Net
+                 (Ctxt, Wire,
+                  Get_Current_Assign_Value
+                    (Ctxt, Get_Value_Wire (Obj.Val), Off.Net_Off, Form_Typ.W),
+                  Form_Off.Net_Off);
+            end if;
+         end if;
+         Assoc := Get_Chain (Assoc);
+      end loop;
+
+      Release_Expr_Pool (Marker);
+
+      return Create_Value_Wire (Wire, Val.Typ, Instance_Pool);
+   end Synth_Individual_Signal_Wire;
+
+   --  Assign the actuals of out/inout signal INTER.
+   procedure Synth_Individual_Signal_Back (Subprg_Inst : Synth_Instance_Acc;
+                                           Caller_Inst : Synth_Instance_Acc;
+                                           Inter : Node;
+                                           First_Assoc : Node)
+   is
+      Ctxt : constant Context_Acc := Get_Build (Subprg_Inst);
+      Val : constant Valtyp := Get_Value (Subprg_Inst, Inter);
+      Wire : constant Wire_Id := Get_Value_Wire (Val.Val);
+      Assoc : Node;
+      Form_Typ : Type_Acc;
+      Form_Off : Value_Offsets;
+      N : Net;
+   begin
+      Assoc := Get_Chain (First_Assoc);
+      for I in 1 .. Count_Individual_Associations (Inter, First_Assoc) loop
+         Synth_Individual_Formal
+           (Caller_Inst, Val.Typ, Get_Formal (Assoc), Form_Typ, Form_Off);
+         if Form_Typ.W > 0 then
+            N := Get_Current_Assign_Value
+              (Ctxt, Wire, Form_Off.Net_Off, Form_Typ.W);
+            Synth_Assignment (Caller_Inst, Get_Actual (Assoc),
+                              Create_Value_Net (N, Form_Typ), Assoc);
+         end if;
+         Assoc := Get_Chain (Assoc);
+      end loop;
+
+      Phi_Discard_Wires (Wire, No_Wire_Id);
+      Free_Wire (Wire);
+   end Synth_Individual_Signal_Back;
+
    --  Create wires for out and inout interface variables.
    procedure Synth_Subprogram_Association_Wires
-     (Subprg_Inst : Synth_Instance_Acc; Init : Association_Iterator_Init)
+     (Subprg_Inst : Synth_Instance_Acc;
+      Caller_Inst : Synth_Instance_Acc;
+      Init : Association_Iterator_Init)
    is
       Ctxt : constant Context_Acc := Get_Build (Subprg_Inst);
       Inter : Node;
@@ -2878,6 +2995,12 @@ package body Synth.Vhdl_Stmts is
             Set_Wire_Gate (Wire, Get_Net (Ctxt, Val));
 
             Val := Create_Value_Wire (Wire, Val.Typ, Instance_Pool);
+            Create_Object_Force (Subprg_Inst, Inter, No_Valtyp);
+            Create_Object_Force (Subprg_Inst, Inter, Val);
+         elsif Is_Individual_Signal_Assoc (Inter, Assoc) then
+            Val := Synth_Individual_Signal_Wire
+              (Subprg_Inst, Caller_Inst, Inter, Assoc,
+               Get_Value (Subprg_Inst, Inter));
             Create_Object_Force (Subprg_Inst, Inter, No_Valtyp);
             Create_Object_Force (Subprg_Inst, Inter, Val);
          end if;
@@ -2997,6 +3120,10 @@ package body Synth.Vhdl_Stmts is
             end if;
 
             Destroy_Object (D, Assoc);
+         elsif Is_Individual_Signal_Assoc (Inter, Assoc) then
+            Synth_Individual_Signal_Back
+              (Subprg_Inst, Caller_Inst, Inter, Assoc);
+            Release_Expr_Pool (Marker);
          end if;
 
          Next_Association_Interface (Assoc, Assoc_Inter);
@@ -3060,7 +3187,7 @@ package body Synth.Vhdl_Stmts is
       --  Create a phi so that all assignments are gathered.
       Push_Phi;
 
-      Synth_Subprogram_Association_Wires (Sub_Inst, Init);
+      Synth_Subprogram_Association_Wires (Sub_Inst, Syn_Inst, Init);
 
       if Is_Func then
          --  Set a default value for the return.

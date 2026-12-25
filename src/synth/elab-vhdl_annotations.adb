@@ -815,24 +815,27 @@ package body Elab.Vhdl_Annotations is
       --  Need to use iterators so that associations are processed in the
       --  order of the interfaces.
       Association_Iterate_Init (It, Init);
-      Association_Iterate_Next (It, Inter, Assoc);
-      while Inter /= Null_Node loop
-         if Assoc /= Null_Node then
-            if Get_Kind (Assoc) = Iir_Kind_Association_Element_By_Expression
-              and then Is_Copyback_Parameter (Inter)
-            then
+      loop
+         Association_Iterate_Next (It, Inter, Assoc);
+         exit when Inter = Null_Node;
+
+         if Assoc = Null_Node or else not Is_Copyback_Parameter (Inter) then
+            null;
+         elsif Get_Kind (Assoc) = Iir_Kind_Association_Element_By_Individual
+         then
+            --  Annotate each individual association of INTER.
+            Assoc := Get_Chain (Assoc);
+            while Assoc /= Null_Node
+              and then not Get_Whole_Association_Flag (Assoc)
+              and then Get_Kind (Assoc)
+                         /= Iir_Kind_Association_Element_By_Individual
+            loop
                Create_Object_Info (Block_Info, Assoc, Kind_Object);
-            end if;
-            if Get_Kind (Assoc) = Iir_Kind_Association_Element_By_Individual
-              or else not Get_Whole_Association_Flag (Assoc)
-            then
-               --  Annotate each individual associations.
                Assoc := Get_Chain (Assoc);
-            else
-               Association_Iterate_Next (It, Inter, Assoc);
-            end if;
-         else
-            Association_Iterate_Next (It, Inter, Assoc);
+            end loop;
+         elsif Get_Kind (Assoc) = Iir_Kind_Association_Element_By_Expression
+         then
+            Create_Object_Info (Block_Info, Assoc, Kind_Object);
          end if;
       end loop;
    end Annotate_Procedure_Call_Statement;
