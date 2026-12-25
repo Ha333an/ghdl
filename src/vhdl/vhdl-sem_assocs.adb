@@ -1452,7 +1452,15 @@ package body Vhdl.Sem_Assocs is
                Ntype := Create_Array_Subtype (Atype, Get_Location (Assoc));
                Set_Index_Constraint_Flag (Ntype, True);
                Set_Constraint_State (Ntype, Fully_Constrained);
-               Set_Has_Signal_Flag (Ntype, Get_Has_Signal_Flag (Atype));
+               --  The subtype is used only for this association, and the
+               --  elements may refer to the subtype of the actuals.  So
+               --  there are signals only if the interface is a signal.
+               Set_Has_Signal_Flag
+                 (Ntype,
+                  Get_Has_Signal_Flag (Atype)
+                    and then (Get_Kind (Get_Interface_Of_Formal
+                                          (Get_Formal (Assoc)))
+                                = Iir_Kind_Interface_Signal_Declaration));
                Set_Actual_Type (Assoc, Ntype);
                Set_Actual_Type_Definition (Assoc, Ntype);
                Finish_Individual_Assoc_Array (Assoc, Assoc, 1);
