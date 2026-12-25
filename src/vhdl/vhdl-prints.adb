@@ -448,15 +448,15 @@ package body Vhdl.Prints is
                Print (Ctxt, Ind);
             when Iir_Kind_Array_Element_Resolution =>
                declare
-                  Res : constant Iir := Get_Resolution_Indication (Ind);
+                  Res : Iir;
                begin
-                  Disp_Token (Ctxt, Tok_Left_Paren);
-                  if Is_Valid (Res) then
-                     Inner (Res);
-                  else
-                     Print (Ctxt, Get_Resolution_Indication
-                                  (Get_Element_Subtype_Indication (Ind)));
+                  Res := Get_Resolution_Indication (Ind);
+                  if Res = Null_Iir then
+                     Res := Get_Resolution_Indication
+                       (Get_Element_Subtype_Indication (Ind));
                   end if;
+                  Disp_Token (Ctxt, Tok_Left_Paren);
+                  Inner (Res);
                   Disp_Token (Ctxt, Tok_Right_Paren);
                end;
             when others =>
@@ -608,6 +608,8 @@ package body Vhdl.Prints is
       case Get_Kind (Def) is
          when Iir_Kinds_Denoting_Name
            | Iir_Kind_Subtype_Attribute
+           | Iir_Kind_Base_Attribute
+           | Iir_Kind_Element_Attribute
            | Iir_Kind_Attribute_Name =>
             Print (Ctxt, Def);
             return;
@@ -2085,6 +2087,74 @@ package body Vhdl.Prints is
       Disp_End (Ctxt, Decl, Tok_View);
    end Disp_Mode_View_Declaration;
 
+   procedure Print_PSL_Instance (Ctxt : in out Ctxt_Class; Inst : PSL_Node);
+
+   --  Priority of N, used to know if parentheses are needed around an
+   --  operand.
+   function Get_Psl_Priority (N : PSL_Node) return Priority is
+   begin
+      case Get_Kind (N) is
+         when N_Paren_Bool
+           | N_Paren_Prop
+           | N_Braced_SERE
+           | N_Clocked_SERE
+           | N_Endpoint_Instance =>
+            --  Already enclosed.
+            return Prio_HDL;
+         when N_Next_A
+           | N_Next_E
+           | N_Next_Event
+           | N_Next_Event_A
+           | N_Next_Event_E =>
+            --  The operand is always enclosed.
+            return Prio_HDL;
+         when N_Imp_Seq
+           | N_Overlap_Imp_Seq =>
+            return Prio_Seq_Imp;
+         when N_Log_Equiv_Prop
+           | N_Equiv_Bool =>
+            return Prio_Bool_Imp;
+         when N_Clock_Event =>
+            return Prio_Clock_Event;
+         when N_Forall =>
+            return Prio_Lowest;
+         when others =>
+            return PSL.Prints.Get_Priority (N);
+      end case;
+   end Get_Psl_Priority;
+
+   --  Return True if N is an analyzed vhdl operator that needs parentheses
+   --  when it is an operand of a PSL boolean operator of priority PRIO.
+   --  The operator comes from an expression whose and/or/not were converted to
+   --  PSL nodes, or from the actual of a parameter.
+   function Need_Hdl_Paren (N : PSL_Node; Prio : Priority) return Boolean
+   is
+      Expr : Iir;
+   begin
+      if Get_Kind (N) not in N_HDLs then
+         return False;
+      end if;
+      Expr := Vhdl_Node (PSL.Nodes.Get_HDL_Node (N));
+      if Expr = Null_Iir
+        or else Get_Kind (Expr) not in Iir_Kinds_Dyadic_Operator
+        or else Get_Type (Expr) = Null_Iir
+      then
+         return False;
+      end if;
+      case Prio is
+         when Prio_Bool_Not =>
+            return True;
+         when Prio_Seq_And
+           | Prio_Seq_Or =>
+            return Get_Kind (Expr) in Iir_Kind_And_Operator
+              | Iir_Kind_Or_Operator | Iir_Kind_Xor_Operator
+              | Iir_Kind_Nand_Operator | Iir_Kind_Nor_Operator
+              | Iir_Kind_Xnor_Operator;
+         when others =>
+            return False;
+      end case;
+   end Need_Hdl_Paren;
+
    procedure Print_Expr (Ctxt : in out Ctxt_Class;
                          N : PSL_Node;
                          Parent_Prio : Priority := Prio_Lowest)
@@ -2095,7 +2165,13 @@ package body Vhdl.Prints is
          OOB.Put (".");
          return;
       end if;
-      Prio := PSL.Prints.Get_Priority (N);
+      Prio := Get_Psl_Priority (N);
+      if Need_Hdl_Paren (N, Parent_Prio) then
+         Disp_Token (Ctxt, Tok_Left_Paren);
+         Print_Expr (Ctxt, N);
+         Disp_Token (Ctxt, Tok_Right_Paren);
+         return;
+      end if;
       if Prio < Parent_Prio then
          Disp_Token (Ctxt, Tok_Left_Paren);
       end if;
@@ -2109,9 +2185,7 @@ package body Vhdl.Prints is
                Close_Lit (Ctxt);
             end;
          when N_Inf =>
-            Start_Lit (Ctxt, Tok_Identifier);
-            Disp_Str (Ctxt, "INF");
-            Close_Lit (Ctxt);
+            Disp_Token (Ctxt, Tok_Inf);
          when N_Name_Decl =>
             Disp_Ident (Ctxt, Get_Identifier (N));
          when N_HDL_Expr
@@ -2136,29 +2210,29 @@ package body Vhdl.Prints is
             Close_Lit (Ctxt);
          when N_Not_Bool =>
             Disp_Token (Ctxt, Tok_Not);
---            Disp_Token (Ctxt, Tok_Left_Paren);
             Print_Expr (Ctxt, Get_Boolean (N), Prio);
---            Disp_Token (Ctxt, Tok_Right_Paren);
          when N_Paren_Bool =>
             Disp_Token (Ctxt, Tok_Left_Paren);
             Print_Expr (Ctxt, Get_Boolean (N));
             Disp_Token (Ctxt, Tok_Right_Paren);
          when N_And_Bool =>
-            Disp_Token (Ctxt, Tok_Left_Paren);
             Print_Expr (Ctxt, Get_Left (N), Prio);
             Disp_Token (Ctxt, Tok_And);
             Print_Expr (Ctxt, Get_Right (N), Prio);
-            Disp_Token (Ctxt, Tok_Right_Paren);
          when N_Or_Bool =>
-            Disp_Token (Ctxt, Tok_Left_Paren);
             Print_Expr (Ctxt, Get_Left (N), Prio);
             Disp_Token (Ctxt, Tok_Or);
             Print_Expr (Ctxt, Get_Right (N), Prio);
-            Disp_Token (Ctxt, Tok_Right_Paren);
          when N_Imp_Bool =>
             Print_Expr (Ctxt, Get_Left (N), Prio);
             Disp_Token (Ctxt, Tok_Minus_Greater);
             Print_Expr (Ctxt, Get_Right (N), Prio);
+         when N_Equiv_Bool =>
+            Print_Expr (Ctxt, Get_Left (N), Prio);
+            Disp_Token (Ctxt, Tok_Equiv_Arrow);
+            Print_Expr (Ctxt, Get_Right (N), Prio);
+         when N_Endpoint_Instance =>
+            Print_PSL_Instance (Ctxt, N);
          when others =>
             PSL.Errors.Error_Kind ("print_expr", N);
       end case;
@@ -2209,7 +2283,7 @@ package body Vhdl.Prints is
    procedure Print_Bool_Repeat_Sere
      (Ctxt : in out Ctxt_Class; Tok : Token_Type; N : PSL_Node) is
    begin
-      Print_Expr (Ctxt, Get_Boolean (N));
+      Print_Expr (Ctxt, Get_Boolean (N), Prio_SERE_Repeat);
       Disp_Token (Ctxt, Tok);
       Print_Count (Ctxt, N);
       Disp_Token (Ctxt, Tok_Right_Bracket);
@@ -2252,23 +2326,40 @@ package body Vhdl.Prints is
                              Seq : PSL_Node;
                              Parent_Prio : Priority := Prio_Lowest)
    is
-      Prio : constant Priority := PSL.Prints.Get_Priority (Seq);
-      Add_Paren : constant Boolean := Prio < Parent_Prio
-        or else Parent_Prio <= Prio_FL_Paren;
+      Prio : constant Priority := Get_Psl_Priority (Seq);
+      --  True if SEQ is directly within braces or within a SERE operator.
+      In_Sere : constant Boolean := Parent_Prio >= Prio_FL_Paren;
+      Add_Brace : Boolean;
    begin
-      if Get_Kind (Seq) = N_Sequence_Instance then
-         Print_PSL_Instance (Ctxt, Seq);
-         return;
-      end if;
+      case Get_Kind (Seq) is
+         when N_Concat_SERE
+           | N_Fusion_SERE
+           | N_Within_SERE
+           | N_Match_And_Seq =>
+            --  Those operators are allowed only within braces.
+            Add_Brace := not In_Sere or else Prio < Parent_Prio;
+         when N_Or_Seq
+           | N_And_Seq =>
+            Add_Brace := In_Sere and then Prio < Parent_Prio;
+         when others =>
+            Add_Brace := False;
+      end case;
 
-      if Add_Paren then
+      if Add_Brace then
          Disp_Token (Ctxt, Tok_Left_Curly);
       end if;
       case Get_Kind (Seq) is
+         when N_Sequence_Instance
+           | N_Endpoint_Instance =>
+            Print_PSL_Instance (Ctxt, Seq);
          when N_Braced_SERE =>
             Disp_Token (Ctxt, Tok_Left_Curly);
-            Print_Sequence (Ctxt, Get_SERE (Seq), Prio_Lowest);
+            Print_Sequence (Ctxt, Get_SERE (Seq), Prio_FL_Paren);
             Disp_Token (Ctxt, Tok_Right_Curly);
+         when N_Clocked_SERE =>
+            Print_Sequence (Ctxt, Get_SERE (Seq), Prio_SERE_Repeat);
+            Disp_Token (Ctxt, Tok_Arobase);
+            Print_Expr (Ctxt, Get_Boolean (Seq));
          when N_Concat_SERE =>
             Print_Binary_Sequence (Ctxt, Tok_Semi_Colon, Seq, Prio);
          when N_Fusion_SERE =>
@@ -2278,9 +2369,18 @@ package body Vhdl.Prints is
          when N_Match_And_Seq =>
             Print_Binary_Sequence (Ctxt, Tok_And_And, Seq, Prio);
          when N_Or_Seq =>
-            Print_Binary_Sequence (Ctxt, Tok_Bar, Seq, Prio);
+            if In_Sere then
+               Print_Binary_Sequence (Ctxt, Tok_Bar, Seq, Prio);
+            else
+               --  Written as a property operator.
+               Print_Binary_Sequence (Ctxt, Tok_Or, Seq, Prio_Lowest);
+            end if;
          when N_And_Seq =>
-            Print_Binary_Sequence (Ctxt, Tok_Ampersand, Seq, Prio);
+            if In_Sere then
+               Print_Binary_Sequence (Ctxt, Tok_Ampersand, Seq, Prio);
+            else
+               Print_Binary_Sequence (Ctxt, Tok_And, Seq, Prio_Lowest);
+            end if;
          when N_Star_Repeat_Seq =>
             Print_Seq_Repeat_Sere (Ctxt, Seq);
          when N_Goto_Repeat_Seq =>
@@ -2288,21 +2388,70 @@ package body Vhdl.Prints is
          when N_Equal_Repeat_Seq =>
             Print_Bool_Repeat_Sere (Ctxt, Tok_Brack_Equal, Seq);
          when N_Plus_Repeat_Seq =>
-            Print_Sequence (Ctxt, Get_Sequence (Seq), Prio);
+            if Get_Sequence (Seq) /= Null_PSL_Node then
+               Print_Sequence (Ctxt, Get_Sequence (Seq), Prio);
+            end if;
             Disp_Token (Ctxt, Tok_Brack_Plus_Brack);
          when N_Booleans
            | N_Name_Decl =>
-            Print_Expr (Ctxt, Seq);
+            Print_Expr (Ctxt, Seq, Parent_Prio);
          when N_Boolean_Parameter
            | N_Sequence_Parameter =>
             Disp_Ident (Ctxt, Get_Identifier (Seq));
          when others =>
             PSL.Errors.Error_Kind ("print_sequence", Seq);
       end case;
-      if Add_Paren then
+      if Add_Brace then
          Disp_Token (Ctxt, Tok_Right_Curly);
       end if;
    end Print_Sequence;
+
+   --  Display PROP, the right operand of an operator whose priority is PRIO.
+   --  Prefix operators are never ambiguous there.
+   procedure Print_Operand (Ctxt : in out Ctxt_Class;
+                            Prop : PSL_Node;
+                            Prio : Priority) is
+   begin
+      case Get_Kind (Prop) is
+         when N_Always
+           | N_Never
+           | N_Eventually
+           | N_Next =>
+            Print_Property (Ctxt, Prop);
+         when others =>
+            Print_Property (Ctxt, Prop, Prio);
+      end case;
+   end Print_Operand;
+
+   --  Display PROP, the operand of a postfix operator ('!' or '@').
+   procedure Print_Postfix_Operand (Ctxt : in out Ctxt_Class; Prop : PSL_Node)
+   is
+   begin
+      case Get_Kind (Prop) is
+         when N_Abort
+           | N_Sync_Abort
+           | N_Async_Abort
+           | N_Strong
+           | N_Clock_Event =>
+            --  Also a postfix operator.
+            Print_Property (Ctxt, Prop);
+         when others =>
+            Print_Property (Ctxt, Prop, Prio_SERE_Repeat);
+      end case;
+   end Print_Postfix_Operand;
+
+   --  Display PROP, always enclosed by parentheses.
+   procedure Print_Paren_Property (Ctxt : in out Ctxt_Class; Prop : PSL_Node)
+   is
+   begin
+      if Get_Kind (Prop) in N_Paren_Prop | N_Paren_Bool then
+         Print_Property (Ctxt, Prop);
+      else
+         Disp_Token (Ctxt, Tok_Left_Paren);
+         Print_Property (Ctxt, Prop);
+         Disp_Token (Ctxt, Tok_Right_Paren);
+      end if;
+   end Print_Paren_Property;
 
    procedure Print_Binary_Property (Ctxt : in out Ctxt_Class;
                                     Tok : Token_Type;
@@ -2311,7 +2460,7 @@ package body Vhdl.Prints is
    begin
       Print_Property (Ctxt, Get_Left (N), Prio);
       Disp_Token (Ctxt, Tok);
-      Print_Property (Ctxt, Get_Right (N), Prio);
+      Print_Operand (Ctxt, Get_Right (N), Prio);
    end Print_Binary_Property;
 
    procedure Print_Binary_Property_SI (Ctxt : in out Ctxt_Class;
@@ -2333,7 +2482,7 @@ package body Vhdl.Prints is
             Disp_Token (Ctxt, Op);
          end if;
       end if;
-      Print_Property (Ctxt, Get_Right (N), Prio);
+      Print_Operand (Ctxt, Get_Right (N), Prio);
    end Print_Binary_Property_SI;
 
    --  Display TOK_EM if N is strong, TOK otherwise.
@@ -2366,9 +2515,7 @@ package body Vhdl.Prints is
       Disp_Token (Ctxt, Tok_Left_Bracket);
       Print_Count (Ctxt, N);
       Disp_Token (Ctxt, Tok_Right_Bracket);
-      Disp_Token (Ctxt, Tok_Left_Paren);
-      Print_Property (Ctxt, Get_Property (N), Prio_FL_Paren);
-      Disp_Token (Ctxt, Tok_Right_Paren);
+      Print_Paren_Property (Ctxt, Get_Property (N));
    end Print_Range_Property;
 
    procedure Print_Boolean_Range_Property
@@ -2379,9 +2526,8 @@ package body Vhdl.Prints is
       Print_Expr (Ctxt, Get_Boolean (N));
       Disp_Token (Ctxt, Tok_Right_Paren, Tok_Left_Bracket);
       Print_Count (Ctxt, N);
-      Disp_Token (Ctxt, Tok_Right_Bracket, Tok_Left_Paren);
-      Print_Property (Ctxt, Get_Property (N), Prio_FL_Paren);
-      Disp_Token (Ctxt, Tok_Right_Paren);
+      Disp_Token (Ctxt, Tok_Right_Bracket);
+      Print_Paren_Property (Ctxt, Get_Property (N));
    end Print_Boolean_Range_Property;
 
    procedure Print_Abort_Property (Ctxt : in out Ctxt_Class;
@@ -2394,11 +2540,36 @@ package body Vhdl.Prints is
       Print_Expr (Ctxt, Get_Boolean (N));
    end Print_Abort_Property;
 
+   --  Display: forall ID in { VALUE | RANGE {, ...} } : PROPERTY
+   procedure Print_Forall (Ctxt : in out Ctxt_Class; Prop : PSL_Node)
+   is
+      El : PSL_Node;
+   begin
+      Disp_Token (Ctxt, Tok_Forall);
+      Disp_Ident (Ctxt, Get_Identifier (Prop));
+      Disp_Token (Ctxt, Tok_In);
+      El := Get_Association_Chain (Prop);
+      if El = Null_PSL_Node then
+         Disp_Token (Ctxt, Tok_Psl_Boolean);
+      else
+         Disp_Token (Ctxt, Tok_Left_Curly);
+         loop
+            Print_Count (Ctxt, Get_Actual (El));
+            El := Get_Chain (El);
+            exit when El = Null_PSL_Node;
+            Disp_Token (Ctxt, Tok_Comma);
+         end loop;
+         Disp_Token (Ctxt, Tok_Right_Curly);
+      end if;
+      Disp_Token (Ctxt, Tok_Colon);
+      Print_Property (Ctxt, Get_Property (Prop));
+   end Print_Forall;
+
    procedure Print_Property (Ctxt : in out Ctxt_Class;
                              Prop : PSL_Node;
                              Parent_Prio : Priority := Prio_Lowest)
    is
-      Prio : constant Priority := PSL.Prints.Get_Priority (Prop);
+      Prio : constant Priority := Get_Psl_Priority (Prop);
    begin
       if Prio < Parent_Prio then
          Disp_Token (Ctxt, Tok_Left_Paren);
@@ -2406,24 +2577,28 @@ package body Vhdl.Prints is
       case Get_Kind (Prop) is
          when N_Never =>
             Disp_Token (Ctxt, Tok_Never);
-            Print_Property (Ctxt, Get_Property (Prop), Prio);
+            Print_Operand (Ctxt, Get_Property (Prop), Prio);
          when N_Always =>
-            Disp_Token (Ctxt, Tok_Always, Tok_Left_Paren);
-            Print_Property (Ctxt, Get_Property (Prop), Prio);
-            Disp_Token (Ctxt, Tok_Right_Paren);
+            Disp_Token (Ctxt, Tok_Always);
+            Print_Operand (Ctxt, Get_Property (Prop), Prio);
          when N_Eventually =>
-            Disp_Token (Ctxt, Tok_Eventually_Em, Tok_Left_Paren);
-            Print_Property (Ctxt, Get_Property (Prop), Prio);
-            Disp_Token (Ctxt, Tok_Right_Paren);
+            Disp_Token (Ctxt, Tok_Eventually_Em);
+            Print_Operand (Ctxt, Get_Property (Prop), Prio);
          when N_Strong =>
-            Print_Property (Ctxt, Get_Property (Prop), Prio);
+            Print_Postfix_Operand (Ctxt, Get_Property (Prop));
             Disp_Token (Ctxt, Tok_Exclam_Mark);
+         when N_Clock_Event =>
+            Print_Postfix_Operand (Ctxt, Get_Property (Prop));
+            Disp_Token (Ctxt, Tok_Arobase);
+            Print_Expr (Ctxt, Get_Boolean (Prop), Prio);
          when N_Next =>
             Disp_Strong_Token (Ctxt, Tok_Next, Tok_Next_Em, Prop);
-            Print_Next_Number (Ctxt, Prop);
-            Disp_Token (Ctxt, Tok_Left_Paren);
-            Print_Property (Ctxt, Get_Property (Prop), Prio);
-            Disp_Token (Ctxt, Tok_Right_Paren);
+            if Get_Number (Prop) /= Null_PSL_Node then
+               Print_Next_Number (Ctxt, Prop);
+               Print_Paren_Property (Ctxt, Get_Property (Prop));
+            else
+               Print_Operand (Ctxt, Get_Property (Prop), Prio);
+            end if;
          when N_Next_A =>
             Print_Range_Property
               (Ctxt, Tok_Next_A, Tok_Next_A_Em, Prop);
@@ -2436,9 +2611,7 @@ package body Vhdl.Prints is
             Print_Expr (Ctxt, Get_Boolean (Prop));
             Disp_Token (Ctxt, Tok_Right_Paren);
             Print_Next_Number (Ctxt, Prop);
-            Disp_Token (Ctxt, Tok_Left_Paren);
-            Print_Property (Ctxt, Get_Property (Prop), Prio);
-            Disp_Token (Ctxt, Tok_Right_Paren);
+            Print_Paren_Property (Ctxt, Get_Property (Prop));
          when N_Next_Event_A =>
             Print_Boolean_Range_Property
               (Ctxt, Tok_Next_Event_A, Tok_Next_Event_A_Em, Prop);
@@ -2467,22 +2640,27 @@ package body Vhdl.Prints is
             Print_Binary_Property (Ctxt, Tok_And, Prop, Prio);
          when N_Paren_Prop =>
             Disp_Token (Ctxt, Tok_Left_Paren);
-            Print_Property (Ctxt, Get_Property (Prop), Prio);
+            Print_Property (Ctxt, Get_Property (Prop));
             Disp_Token (Ctxt, Tok_Right_Paren);
          when N_Imp_Seq =>
-            Print_Property (Ctxt, Get_Sequence (Prop), Prio);
+            Print_Sequence (Ctxt, Get_Sequence (Prop));
             Disp_Token (Ctxt, Tok_Bar_Double_Arrow);
-            Print_Property (Ctxt, Get_Property (Prop), Prio);
+            Print_Operand (Ctxt, Get_Property (Prop), Prio);
          when N_Overlap_Imp_Seq =>
-            Print_Property (Ctxt, Get_Sequence (Prop), Prio);
+            Print_Sequence (Ctxt, Get_Sequence (Prop));
             Disp_Token (Ctxt, Tok_Bar_Arrow);
-            Print_Property (Ctxt, Get_Property (Prop), Prio);
+            Print_Operand (Ctxt, Get_Property (Prop), Prio);
          when N_Log_Imp_Prop =>
             Print_Binary_Property (Ctxt, Tok_Minus_Greater, Prop, Prio);
+         when N_Log_Equiv_Prop =>
+            Print_Binary_Property (Ctxt, Tok_Equiv_Arrow, Prop, Prio);
+         when N_Forall =>
+            Print_Forall (Ctxt, Prop);
          when N_Booleans
            | N_Name_Decl =>
             Print_Expr (Ctxt, Prop);
          when N_Sequences
+           | N_Endpoint_Instance
            | N_Sequence_Instance =>
             Print_Sequence (Ctxt, Prop, Parent_Prio);
          when N_Property_Instance =>
@@ -2509,15 +2687,81 @@ package body Vhdl.Prints is
       Print_Property (Ctxt, Expr);
    end Disp_Psl_Expression;
 
+   --  Expression of the last displayed default clock.
+   Last_Default_Clock : PSL_Node := Null_PSL_Node;
+
+   --  Return True if the clock of directive STMT must be displayed: the
+   --  analysis has removed it from the property (or sequence) PROP.
+   function Has_Explicit_Clock (Stmt : Iir; Prop : PSL_Node) return Boolean
+   is
+      Clk : constant PSL_Node := Get_PSL_Clock (Stmt);
+   begin
+      return Clk /= Null_PSL_Node
+        and then Clk /= Last_Default_Clock
+        and then Get_Kind (Clk) /= N_True
+        and then Get_Kind (Prop) /= N_Property_Instance;
+   end Has_Explicit_Clock;
+
+   procedure Disp_Psl_Directive_Property
+     (Ctxt : in out Ctxt_Class; Stmt : Iir)
+   is
+      Prop : constant PSL_Node := Get_Psl_Property (Stmt);
+   begin
+      if Has_Explicit_Clock (Stmt, Prop) then
+         Print_Paren_Property (Ctxt, Prop);
+         Disp_Token (Ctxt, Tok_Arobase);
+         Print_Expr (Ctxt, Get_PSL_Clock (Stmt), Prio_Clock_Event);
+      else
+         Print_Property (Ctxt, Prop);
+      end if;
+   end Disp_Psl_Directive_Property;
+
+   procedure Disp_Psl_Directive_Sequence
+     (Ctxt : in out Ctxt_Class; Stmt : Iir)
+   is
+      Seq : constant PSL_Node := Get_Psl_Sequence (Stmt);
+      Has_Clock : constant Boolean := Has_Explicit_Clock (Stmt, Seq);
+      Add_Brace : Boolean;
+   begin
+      --  A boolean is not a sequence, but the analysis removes the braces.
+      case Get_Kind (Seq) is
+         when N_HDL_Expr
+           | N_HDL_Bool =>
+            Add_Brace :=
+              Get_Type (Vhdl_Node (PSL.Nodes.Get_HDL_Node (Seq))) /= Null_Iir;
+         when N_And_Bool
+           | N_Or_Bool
+           | N_Not_Bool
+           | N_Paren_Bool
+           | N_True
+           | N_False =>
+            Add_Brace := True;
+         when others =>
+            Add_Brace := Has_Clock
+              and then Get_Kind (Seq) /= N_Braced_SERE;
+      end case;
+      if Add_Brace then
+         Disp_Token (Ctxt, Tok_Left_Curly);
+      end if;
+      Print_Sequence (Ctxt, Seq);
+      if Add_Brace then
+         Disp_Token (Ctxt, Tok_Right_Curly);
+      end if;
+      if Has_Clock then
+         Disp_Token (Ctxt, Tok_Arobase);
+         Print_Expr (Ctxt, Get_PSL_Clock (Stmt), Prio_Clock_Event);
+      end if;
+   end Disp_Psl_Directive_Sequence;
+
    procedure Disp_Psl_Default_Clock (Ctxt : in out Ctxt_Class; Stmt : Iir) is
    begin
       Start_Hbox (Ctxt);
-      if Vhdl_Std < Vhdl_08 then
-         OOB.Put ("--psl ");
-      end if;
+      Start_Psl (Ctxt);
       Disp_Token (Ctxt, Tok_Default, Tok_Psl_Clock);
       Disp_Token (Ctxt, Tok_Is);
       Disp_Psl_Expression (Ctxt, Get_Psl_Boolean (Stmt));
+      Last_Default_Clock := Get_Psl_Boolean (Stmt);
+      Close_Psl (Ctxt);
       Disp_Token (Ctxt, Tok_Semi_Colon);
       Close_Hbox (Ctxt);
    end Disp_Psl_Default_Clock;
@@ -2633,9 +2877,9 @@ package body Vhdl.Prints is
       loop
          case Get_Kind (Param) is
             when N_Const_Parameter =>
-               Disp_Ident (Ctxt, Name_Const);
+               Disp_Token (Ctxt, Tok_Psl_Const);
             when N_Boolean_Parameter =>
-               Disp_Ident (Ctxt, Name_Boolean);
+               Disp_Token (Ctxt, Tok_Psl_Boolean);
             when N_Property_Parameter =>
                Disp_Token (Ctxt, Tok_Property);
             when N_Sequence_Parameter =>
@@ -2661,9 +2905,7 @@ package body Vhdl.Prints is
       Decl : constant PSL_Node := Get_Psl_Declaration (Stmt);
    begin
       Start_Hbox (Ctxt);
-      if Vhdl_Std < Vhdl_08 then
-         OOB.Put ("--psl ");
-      end if;
+      Start_Psl (Ctxt);
       case Get_Kind (Decl) is
          when N_Property_Declaration =>
             Disp_Token (Ctxt, Tok_Property);
@@ -2671,6 +2913,7 @@ package body Vhdl.Prints is
             Disp_Psl_Parameter_List (Ctxt, Decl);
             Disp_Token (Ctxt, Tok_Is);
             Disp_Psl_Expression (Ctxt, Get_Property (Decl));
+            Close_Psl (Ctxt);
             Disp_Token (Ctxt, Tok_Semi_Colon);
          when N_Sequence_Declaration =>
             Disp_Token (Ctxt, Tok_Sequence);
@@ -2678,6 +2921,7 @@ package body Vhdl.Prints is
             Disp_Psl_Parameter_List (Ctxt, Decl);
             Disp_Token (Ctxt, Tok_Is);
             Print_Sequence (Ctxt, Get_Sequence (Decl));
+            Close_Psl (Ctxt);
             Disp_Token (Ctxt, Tok_Semi_Colon);
          when N_Endpoint_Declaration =>
             Disp_Token (Ctxt, Tok_Psl_Endpoint);
@@ -2685,162 +2929,162 @@ package body Vhdl.Prints is
             Disp_Psl_Parameter_List (Ctxt, Decl);
             Disp_Token (Ctxt, Tok_Is);
             Print_Sequence (Ctxt, Get_Sequence (Decl));
+            Close_Psl (Ctxt);
             Disp_Token (Ctxt, Tok_Semi_Colon);
          when others =>
             PSL.Errors.Error_Kind ("disp_psl_declaration", Decl);
       end case;
       Close_Hbox (Ctxt);
-      case Get_Kind (Decl) is
-         when N_Endpoint_Declaration =>
-            Disp_PSL_NFA (Get_PSL_NFA (Stmt));
-         when others =>
-            null;
-      end case;
    end Disp_Psl_Declaration;
+
+   --  Display declaration DECL.  On return, DECL is the last displayed
+   --  declaration, as there are several of them for an identifier list.
+   procedure Disp_Declaration (Ctxt : in out Ctxt_Class; Decl : in out Iir) is
+   begin
+      --  Comments of the declaration (objects display them).
+      case Get_Kind (Decl) is
+         when Iir_Kind_File_Declaration
+           | Iir_Kind_Signal_Declaration
+           | Iir_Kind_Constant_Declaration
+           | Iir_Kind_Variable_Declaration
+           | Iir_Kind_Free_Quantity_Declaration
+           | Iir_Kinds_Source_Quantity_Declaration =>
+            null;
+         when others =>
+            Start_Node (Ctxt, Decl);
+      end case;
+
+      case Get_Kind (Decl) is
+         when Iir_Kind_Type_Declaration =>
+            Disp_Type_Declaration (Ctxt, Decl);
+         when Iir_Kind_Anonymous_Type_Declaration =>
+            Disp_Anonymous_Type_Declaration (Ctxt, Decl);
+         when Iir_Kind_Subtype_Declaration =>
+            Disp_Subtype_Declaration (Ctxt, Decl);
+         when Iir_Kind_Use_Clause =>
+            Disp_Use_Clause (Ctxt, Decl);
+         when Iir_Kind_Component_Declaration =>
+            Disp_Component_Declaration (Ctxt, Decl);
+         when Iir_Kind_File_Declaration
+           | Iir_Kind_Signal_Declaration
+           | Iir_Kind_Constant_Declaration
+           | Iir_Kind_Variable_Declaration
+           | Iir_Kind_Free_Quantity_Declaration
+           | Iir_Kinds_Source_Quantity_Declaration =>
+            Disp_Object_Declaration (Ctxt, Decl);
+            while Get_Has_Identifier_List (Decl) loop
+               Decl := Get_Chain (Decl);
+            end loop;
+         when Iir_Kind_Object_Alias_Declaration =>
+            Disp_Object_Alias_Declaration (Ctxt, Decl);
+         when Iir_Kind_Terminal_Declaration =>
+            Disp_Terminal_Declaration (Ctxt, Decl);
+            while Get_Has_Identifier_List (Decl) loop
+               Decl := Get_Chain (Decl);
+            end loop;
+         when Iir_Kind_Across_Quantity_Declaration
+           | Iir_Kind_Through_Quantity_Declaration =>
+            Disp_Branch_Quantity_Declaration (Ctxt, Decl);
+            while Get_Has_Identifier_List (Decl) loop
+               Decl := Get_Chain (Decl);
+            end loop;
+         when Iir_Kind_Nature_Declaration =>
+            Disp_Nature_Declaration (Ctxt, Decl);
+            declare
+               Def : constant Iir := Get_Nature_Definition (Decl);
+            begin
+               if Get_Kind (Def) = Iir_Kind_Scalar_Nature_Definition
+                 and then Get_Reference (Def) = Get_Chain (Decl)
+               then
+                  Decl := Get_Chain (Decl);
+               end if;
+            end;
+         when Iir_Kind_Subnature_Declaration =>
+            Disp_Subnature_Declaration (Ctxt, Decl);
+         when Iir_Kind_Non_Object_Alias_Declaration =>
+            Disp_Non_Object_Alias_Declaration (Ctxt, Decl);
+         when Iir_Kind_Function_Declaration
+           | Iir_Kind_Procedure_Declaration =>
+            declare
+               Implicit : constant Boolean :=
+                 Is_Implicit_Subprogram (Decl)
+                 and then (Get_Implicit_Definition (Decl)
+                             /= Iir_Predefined_Now_Function);
+            begin
+               if not Implicit or else Flag_Implicit then
+                  Start_Hbox (Ctxt);
+                  Disp_Subprogram_Declaration (Ctxt, Decl, Implicit);
+                  if not Get_Has_Body (Decl) then
+                     Disp_Token (Ctxt, Tok_Semi_Colon);
+                     Close_Hbox (Ctxt);
+                  end if;
+               end if;
+            end;
+         when Iir_Kind_Function_Body
+           | Iir_Kind_Procedure_Body =>
+            --  The declaration was just displayed.
+            Close_Hbox (Ctxt);
+            Start_Hbox (Ctxt);
+            Disp_Token (Ctxt, Tok_Is);
+            Close_Hbox (Ctxt);
+            Disp_Subprogram_Body (Ctxt, Decl);
+         when Iir_Kind_Subprogram_Instantiation_Body =>
+            null;
+         when Iir_Kinds_Subprogram_Instantiation_Declaration =>
+            Disp_Subprogram_Instantiation_Declaration (Ctxt, Decl);
+         when Iir_Kind_Protected_Type_Body =>
+            Disp_Protected_Type_Body (Ctxt, Decl);
+         when Iir_Kind_Configuration_Specification =>
+            Disp_Configuration_Specification (Ctxt, Decl);
+         when Iir_Kind_Disconnection_Specification =>
+            Disp_Disconnection_Specification (Ctxt, Decl);
+         when Iir_Kind_Step_Limit_Specification =>
+            Disp_Step_Limit_Specification (Ctxt, Decl);
+         when Iir_Kind_Attribute_Declaration =>
+            Disp_Attribute_Declaration (Ctxt, Decl);
+         when Iir_Kind_Attribute_Specification =>
+            Disp_Attribute_Specification (Ctxt, Decl);
+         when Iir_Kind_Attribute_Implicit_Declaration =>
+            null;
+         when Iir_Kind_Group_Template_Declaration =>
+            Disp_Group_Template_Declaration (Ctxt, Decl);
+         when Iir_Kind_Group_Declaration =>
+            Disp_Group_Declaration (Ctxt, Decl);
+         when Iir_Kind_Package_Declaration =>
+            Disp_Package_Declaration (Ctxt, Decl);
+         when Iir_Kind_Package_Body =>
+            Disp_Package_Body (Ctxt, Decl);
+         when Iir_Kind_Package_Instantiation_Declaration =>
+            Disp_Package_Instantiation_Declaration (Ctxt, Decl);
+         when Iir_Kind_Psl_Default_Clock =>
+            Disp_Psl_Default_Clock (Ctxt, Decl);
+
+         when Iir_Kind_Mode_View_Declaration =>
+            Disp_Mode_View_Declaration (Ctxt, Decl);
+
+         when Iir_Kind_Suspend_State_Declaration =>
+            Start_Hbox (Ctxt);
+            Disp_Ident (Ctxt, Name_State);
+            Disp_Token (Ctxt, Tok_Semi_Colon);
+            Close_Hbox (Ctxt);
+
+         when Iir_Kind_Package_Instantiation_Body =>
+            --  Implicit.
+            null;
+
+         when others =>
+            Error_Kind ("disp_declaration_chain", Decl);
+      end case;
+   end Disp_Declaration;
 
    procedure Disp_Declaration_Chain
      (Ctxt : in out Ctxt_Class; Parent : Iir)
    is
-      Decl: Iir;
+      Decl : Iir;
    begin
       Decl := Get_Declaration_Chain (Parent);
       while Decl /= Null_Iir loop
-         --  Comments of the declaration (objects display them).
-         case Get_Kind (Decl) is
-            when Iir_Kind_File_Declaration
-              | Iir_Kind_Signal_Declaration
-              | Iir_Kind_Constant_Declaration
-              | Iir_Kind_Variable_Declaration
-              | Iir_Kind_Free_Quantity_Declaration
-              | Iir_Kinds_Source_Quantity_Declaration =>
-               null;
-            when others =>
-               Start_Node (Ctxt, Decl);
-         end case;
-
-         case Get_Kind (Decl) is
-            when Iir_Kind_Type_Declaration =>
-               Disp_Type_Declaration (Ctxt, Decl);
-            when Iir_Kind_Anonymous_Type_Declaration =>
-               Disp_Anonymous_Type_Declaration (Ctxt, Decl);
-            when Iir_Kind_Subtype_Declaration =>
-               Disp_Subtype_Declaration (Ctxt, Decl);
-            when Iir_Kind_Use_Clause =>
-               Disp_Use_Clause (Ctxt, Decl);
-            when Iir_Kind_Component_Declaration =>
-               Disp_Component_Declaration (Ctxt, Decl);
-            when Iir_Kind_File_Declaration
-              | Iir_Kind_Signal_Declaration
-              | Iir_Kind_Constant_Declaration
-              | Iir_Kind_Variable_Declaration
-              | Iir_Kind_Free_Quantity_Declaration
-              | Iir_Kinds_Source_Quantity_Declaration =>
-               Disp_Object_Declaration (Ctxt, Decl);
-               while Get_Has_Identifier_List (Decl) loop
-                  Decl := Get_Chain (Decl);
-               end loop;
-            when Iir_Kind_Object_Alias_Declaration =>
-               Disp_Object_Alias_Declaration (Ctxt, Decl);
-            when Iir_Kind_Terminal_Declaration =>
-               Disp_Terminal_Declaration (Ctxt, Decl);
-               while Get_Has_Identifier_List (Decl) loop
-                  Decl := Get_Chain (Decl);
-               end loop;
-            when Iir_Kind_Across_Quantity_Declaration
-              | Iir_Kind_Through_Quantity_Declaration =>
-               Disp_Branch_Quantity_Declaration (Ctxt, Decl);
-               while Get_Has_Identifier_List (Decl) loop
-                  Decl := Get_Chain (Decl);
-               end loop;
-            when Iir_Kind_Nature_Declaration =>
-               Disp_Nature_Declaration (Ctxt, Decl);
-               declare
-                  Def : constant Iir := Get_Nature_Definition (Decl);
-               begin
-                  if Get_Kind (Def) = Iir_Kind_Scalar_Nature_Definition
-                    and then Get_Reference (Def) = Get_Chain (Decl)
-                  then
-                     Decl := Get_Chain (Decl);
-                  end if;
-               end;
-            when Iir_Kind_Subnature_Declaration =>
-               Disp_Subnature_Declaration (Ctxt, Decl);
-            when Iir_Kind_Non_Object_Alias_Declaration =>
-               Disp_Non_Object_Alias_Declaration (Ctxt, Decl);
-            when Iir_Kind_Function_Declaration
-              | Iir_Kind_Procedure_Declaration =>
-               declare
-                  Implicit : constant Boolean :=
-                    Is_Implicit_Subprogram (Decl)
-                    and then (Get_Implicit_Definition (Decl)
-                                /= Iir_Predefined_Now_Function);
-               begin
-                  if not Implicit or else Flag_Implicit then
-                     Start_Hbox (Ctxt);
-                     Disp_Subprogram_Declaration (Ctxt, Decl, Implicit);
-                     if not Get_Has_Body (Decl) then
-                        Disp_Token (Ctxt, Tok_Semi_Colon);
-                        Close_Hbox (Ctxt);
-                     end if;
-                  end if;
-               end;
-            when Iir_Kind_Function_Body
-              | Iir_Kind_Procedure_Body =>
-               --  The declaration was just displayed.
-               Close_Hbox (Ctxt);
-               Start_Hbox (Ctxt);
-               Disp_Token (Ctxt, Tok_Is);
-               Close_Hbox (Ctxt);
-               Disp_Subprogram_Body (Ctxt, Decl);
-            when Iir_Kind_Subprogram_Instantiation_Body =>
-               null;
-            when Iir_Kinds_Subprogram_Instantiation_Declaration =>
-               Disp_Subprogram_Instantiation_Declaration (Ctxt, Decl);
-            when Iir_Kind_Protected_Type_Body =>
-               Disp_Protected_Type_Body (Ctxt, Decl);
-            when Iir_Kind_Configuration_Specification =>
-               Disp_Configuration_Specification (Ctxt, Decl);
-            when Iir_Kind_Disconnection_Specification =>
-               Disp_Disconnection_Specification (Ctxt, Decl);
-            when Iir_Kind_Step_Limit_Specification =>
-               Disp_Step_Limit_Specification (Ctxt, Decl);
-            when Iir_Kind_Attribute_Declaration =>
-               Disp_Attribute_Declaration (Ctxt, Decl);
-            when Iir_Kind_Attribute_Specification =>
-               Disp_Attribute_Specification (Ctxt, Decl);
-            when Iir_Kind_Attribute_Implicit_Declaration =>
-               null;
-            when Iir_Kind_Group_Template_Declaration =>
-               Disp_Group_Template_Declaration (Ctxt, Decl);
-            when Iir_Kind_Group_Declaration =>
-               Disp_Group_Declaration (Ctxt, Decl);
-            when Iir_Kind_Package_Declaration =>
-               Disp_Package_Declaration (Ctxt, Decl);
-            when Iir_Kind_Package_Body =>
-               Disp_Package_Body (Ctxt, Decl);
-            when Iir_Kind_Package_Instantiation_Declaration =>
-               Disp_Package_Instantiation_Declaration (Ctxt, Decl);
-            when Iir_Kind_Psl_Default_Clock =>
-               Disp_Psl_Default_Clock (Ctxt, Decl);
-
-            when Iir_Kind_Mode_View_Declaration =>
-               Disp_Mode_View_Declaration (Ctxt, Decl);
-
-            when Iir_Kind_Suspend_State_Declaration =>
-               Start_Hbox (Ctxt);
-               Disp_Ident (Ctxt, Name_State);
-               Disp_Token (Ctxt, Tok_Semi_Colon);
-               Close_Hbox (Ctxt);
-
-            when Iir_Kind_Package_Instantiation_Body =>
-               Start_Hbox (Ctxt);
-               OOB.Put ("-- body for instantiation ");
-               Disp_Ident (Ctxt, Get_Identifier (Get_Package (Decl)));
-               Close_Hbox (Ctxt);
-
-            when others =>
-               Error_Kind ("disp_declaration_chain", Decl);
-         end case;
+         Disp_Declaration (Ctxt, Decl);
          Decl := Get_Chain (Decl);
       end loop;
    end Disp_Declaration_Chain;
@@ -3682,13 +3926,34 @@ package body Vhdl.Prints is
    begin
       case Get_Kind (Conv) is
          when Iir_Kind_Function_Call =>
-            Disp_Function_Name (Ctxt, Get_Implementation (Conv));
+            if Get_Prefix (Conv) /= Null_Iir then
+               Print (Ctxt, Get_Prefix (Conv));
+            else
+               Disp_Function_Name (Ctxt, Get_Implementation (Conv));
+            end if;
          when Iir_Kind_Type_Conversion =>
             Disp_Name_Of (Ctxt, Get_Type_Mark (Conv));
          when others =>
             Error_Kind ("disp_conversion", Conv);
       end case;
    end Disp_Conversion;
+
+   --  Return True if at least one association of CHAIN is displayed.
+   function Has_Association (Chain : Iir) return Boolean
+   is
+      El : Iir;
+   begin
+      El := Chain;
+      while El /= Null_Iir loop
+         if Get_Kind (El) /= Iir_Kind_Association_Element_Open
+           or else not Get_Artificial_Flag (El)
+         then
+            return True;
+         end if;
+         El := Get_Chain (El);
+      end loop;
+      return False;
+   end Has_Association;
 
    procedure Disp_Association_Chain (Ctxt : in out Ctxt_Class; Chain : Iir)
    is
@@ -3796,6 +4061,8 @@ package body Vhdl.Prints is
       Component: constant Iir := Get_Instantiated_Unit (Stmt);
       Gen_Map : constant Iir := Get_Generic_Map_Aspect_Chain (Stmt);
       Port_Map : constant Iir := Get_Port_Map_Aspect_Chain (Stmt);
+      Has_Gen_Map : constant Boolean := Has_Association (Gen_Map);
+      Has_Port_Map : constant Boolean := Has_Association (Port_Map);
    begin
       Start_Hbox (Ctxt);
       Disp_Label (Ctxt, Stmt);
@@ -3808,23 +4075,23 @@ package body Vhdl.Prints is
          Disp_Entity_Aspect (Ctxt, Component);
       end if;
 
-      if Gen_Map = Null_Iir and Port_Map = Null_Iir then
+      if not Has_Gen_Map and not Has_Port_Map then
          Disp_Token (Ctxt, Tok_Semi_Colon);
          Close_Hbox (Ctxt);
       else
          Close_Hbox (Ctxt);
 
          Start_Vbox (Ctxt);
-         if Gen_Map /= Null_Iir then
+         if Has_Gen_Map then
             Start_Hbox (Ctxt);
             Disp_Generic_Map_Aspect (Ctxt, Stmt);
-            if Port_Map = Null_Iir then
+            if not Has_Port_Map then
                Disp_Token (Ctxt, Tok_Semi_Colon);
             end if;
             Close_Hbox (Ctxt);
          end if;
 
-         if Port_Map /= Null_Iir then
+         if Has_Port_Map then
             Start_Hbox (Ctxt);
             Disp_Port_Map_Aspect (Ctxt, Stmt);
             Disp_Token (Ctxt, Tok_Semi_Colon);
@@ -4398,65 +4665,57 @@ package body Vhdl.Prints is
      (Ctxt : in out Ctxt_Class; Stmt : Iir) is
    begin
       Start_Hbox (Ctxt);
-      if Vhdl_Std < Vhdl_08 then
-         OOB.Put ("--psl ");
-      end if;
+      Start_Psl (Ctxt);
       Disp_Label (Ctxt, Stmt);
       Disp_Postponed (Ctxt, Stmt);
       Disp_Token (Ctxt, Tok_Assert);
-      Disp_Psl_Expression (Ctxt, Get_Psl_Property (Stmt));
+      Disp_Psl_Directive_Property (Ctxt, Stmt);
+      Close_Psl (Ctxt);
       Disp_Report_Expression (Ctxt, Stmt);
       Disp_Severity_Expression (Ctxt, Stmt);
       Disp_Token (Ctxt, Tok_Semi_Colon);
       Close_Hbox (Ctxt);
-      Disp_PSL_NFA (Get_PSL_NFA (Stmt));
    end Disp_Psl_Assert_Directive;
 
    procedure Disp_Psl_Assume_Directive
      (Ctxt : in out Ctxt_Class; Stmt : Iir) is
    begin
       Start_Hbox (Ctxt);
-      if Vhdl_Std < Vhdl_08 then
-         OOB.Put ("--psl ");
-      end if;
+      Start_Psl (Ctxt);
       Disp_Label (Ctxt, Stmt);
       Disp_Postponed (Ctxt, Stmt);
       Disp_Token (Ctxt, Tok_Assume);
-      Disp_Psl_Expression (Ctxt, Get_Psl_Property (Stmt));
+      Disp_Psl_Directive_Property (Ctxt, Stmt);
+      Close_Psl (Ctxt);
       Disp_Token (Ctxt, Tok_Semi_Colon);
       Close_Hbox (Ctxt);
-      Disp_PSL_NFA (Get_PSL_NFA (Stmt));
    end Disp_Psl_Assume_Directive;
 
    procedure Disp_Psl_Cover_Directive
      (Ctxt : in out Ctxt_Class; Stmt : Iir) is
    begin
       Start_Hbox (Ctxt);
-      if Vhdl_Std < Vhdl_08 then
-         OOB.Put ("--psl ");
-      end if;
+      Start_Psl (Ctxt);
       Disp_Label (Ctxt, Stmt);
       Disp_Token (Ctxt, Tok_Cover);
-      Print_Sequence (Ctxt, Get_Psl_Sequence (Stmt));
+      Disp_Psl_Directive_Sequence (Ctxt, Stmt);
+      Close_Psl (Ctxt);
       Disp_Report_Expression (Ctxt, Stmt);
       Disp_Token (Ctxt, Tok_Semi_Colon);
       Close_Hbox (Ctxt);
-      Disp_PSL_NFA (Get_PSL_NFA (Stmt));
    end Disp_Psl_Cover_Directive;
 
    procedure Disp_Psl_Restrict_Directive
      (Ctxt : in out Ctxt_Class; Stmt : Iir) is
    begin
       Start_Hbox (Ctxt);
-      if Vhdl_Std < Vhdl_08 then
-         OOB.Put ("--psl ");
-      end if;
+      Start_Psl (Ctxt);
       Disp_Label (Ctxt, Stmt);
       Disp_Token (Ctxt, Tok_Restrict);
-      Print_Sequence (Ctxt, Get_Psl_Sequence (Stmt));
+      Disp_Psl_Directive_Sequence (Ctxt, Stmt);
+      Close_Psl (Ctxt);
       Disp_Token (Ctxt, Tok_Semi_Colon);
       Close_Hbox (Ctxt);
-      Disp_PSL_NFA (Get_PSL_NFA (Stmt));
    end Disp_Psl_Restrict_Directive;
 
    procedure Disp_Simple_Simultaneous_Statement
@@ -4657,6 +4916,12 @@ package body Vhdl.Prints is
       Start_Vbox (Ctxt);
       if Header /= Null_Iir then
          Disp_Generics (Ctxt, Header);
+         if Get_Generic_Map_Aspect_Chain (Header) /= Null_Iir then
+            Start_Hbox (Ctxt);
+            Disp_Generic_Map_Aspect (Ctxt, Header);
+            Disp_Token (Ctxt, Tok_Semi_Colon);
+            Close_Hbox (Ctxt);
+         end if;
       end if;
       Disp_Declaration_Chain (Ctxt, Decl);
       Close_Vbox (Ctxt);
@@ -4684,7 +4949,9 @@ package body Vhdl.Prints is
       Disp_Identifier (Ctxt, Decl);
       Disp_Token (Ctxt, Tok_Is, Tok_New);
       Print (Ctxt, Get_Uninstantiated_Package_Name (Decl));
-      Disp_Generic_Map_Aspect (Ctxt, Decl);
+      if Get_Generic_Map_Aspect_Chain (Decl) /= Null_Iir then
+         Disp_Generic_Map_Aspect (Ctxt, Decl);
+      end if;
       Disp_Token (Ctxt, Tok_Semi_Colon);
       Close_Hbox (Ctxt);
    end Disp_Package_Instantiation_Declaration;
@@ -4886,6 +5153,23 @@ package body Vhdl.Prints is
       Disp_End (Ctxt, Decl, Tok_Context);
    end Disp_Context_Declaration;
 
+   procedure Disp_Psl_Inherit_Spec (Ctxt : in out Ctxt_Class; Spec : Iir)
+   is
+      El : Iir;
+   begin
+      Start_Hbox (Ctxt);
+      Disp_Token (Ctxt, Tok_Inherit);
+      El := Spec;
+      loop
+         Print (Ctxt, Get_Name (El));
+         El := Get_Inherit_Spec_Chain (El);
+         exit when El = Null_Iir;
+         Disp_Token (Ctxt, Tok_Comma);
+      end loop;
+      Disp_Token (Ctxt, Tok_Semi_Colon);
+      Close_Hbox (Ctxt);
+   end Disp_Psl_Inherit_Spec;
+
    procedure Disp_Verification_Unit
      (Ctxt : in out Ctxt_Class; Unit: Iir; Tok : Token_Type)
    is
@@ -4918,7 +5202,16 @@ package body Vhdl.Prints is
       Start_Vbox (Ctxt);
       Item := Get_Vunit_Item_Chain (Unit);
       while Item /= Null_Iir loop
-         Print (Ctxt, Item);
+         case Get_Kind (Item) is
+            when Iir_Kind_PSL_Inherit_Spec =>
+               Disp_Psl_Inherit_Spec (Ctxt, Item);
+            when Iir_Kinds_Concurrent_Statement
+              | Iir_Kind_Psl_Declaration
+              | Iir_Kind_Psl_Endpoint_Declaration =>
+               Disp_Concurrent_Statement (Ctxt, Item);
+            when others =>
+               Disp_Declaration (Ctxt, Item);
+         end case;
          Item := Get_Chain (Item);
       end loop;
       Close_Vbox (Ctxt);
@@ -5431,6 +5724,8 @@ package body Vhdl.Prints is
             Disp_Psl_Assume_Directive (Ctxt, Expr);
          when Iir_Kind_Psl_Restrict_Directive =>
             Disp_Psl_Restrict_Directive (Ctxt, Expr);
+         when Iir_Kind_Psl_Cover_Directive =>
+            Disp_Psl_Cover_Directive (Ctxt, Expr);
          when Iir_Kind_Psl_Boolean_Parameter =>
             Disp_Name_Of (Ctxt, Expr);
 
@@ -5576,6 +5871,7 @@ package body Vhdl.Prints is
       procedure Start_Vbox (Ctxt : in out Simple_Ctxt);
       procedure Close_Vbox (Ctxt : in out Simple_Ctxt);
       procedure Start_Node (Ctxt : in out Simple_Ctxt; N : Iir);
+      procedure Start_Psl (Ctxt : in out Simple_Ctxt);
       procedure Valign (Ctxt : in out Simple_Ctxt; Point : Valign_Type);
       procedure Disp_Token (Ctxt : in out Simple_Ctxt; Tok : Token_Type);
       procedure Start_Lit (Ctxt : in out Simple_Ctxt; Tok : Token_Type);
@@ -5677,6 +5973,14 @@ package body Vhdl.Prints is
             Idx := Get_Next_Comment (Sfe, Idx);
          end loop;
       end Start_Node;
+
+      procedure Start_Psl (Ctxt : in out Simple_Ctxt) is
+      begin
+         if Vhdl_Std < Vhdl_08 then
+            --  Before vhdl 2008, PSL is only within comments.
+            Disp_Str (Ctxt, "--psl ");
+         end if;
+      end Start_Psl;
 
       procedure Valign (Ctxt : in out Simple_Ctxt; Point : Valign_Type) is
       begin

@@ -1213,6 +1213,13 @@ package body Ghdlprint is
          end if;
 
          if Cmd.Flag_Format then
+            if Cmd.Flag_Sem then
+               --  The analysis has modified the tree, which no longer matches
+               --  the source.  Format a new tree.
+               Flags.Flag_Gather_Comments := False;
+               Design_File := Load_File_Name (Id);
+               Flags.Flag_Gather_Comments := Cmd.Flag_Comments;
+            end if;
             Vhdl.Formatters.Format (Design_File,
                                     Cmd.Level,
                                     Cmd.Flag_Realign,

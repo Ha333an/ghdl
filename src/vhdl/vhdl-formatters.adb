@@ -43,13 +43,14 @@ package body Vhdl.Formatters is
       --  attributes.
       if Tok = Tok_Identifier
         and then (Current_Token = Tok_Range
-                    or else Current_Token = Tok_Subtype)
+                    or else Current_Token = Tok_Subtype
+                    or else Current_Token in Tok_Psl_Clock .. Tok_Forall)
       then
          return;
       end if;
 
       --  'default clock' are considered as identifiers.
-      if (Tok = Tok_Default or else Tok = Tok_Psl_Clock)
+      if Tok in Tok_Default | Tok_Psl_Clock | Tok_Psl_Endpoint | Tok_Inherit
         and then Current_Token = Tok_Identifier
       then
          return;
@@ -82,6 +83,8 @@ package body Vhdl.Formatters is
       procedure Close_Hbox (Ctxt : in out Format_Ctxt);
       procedure Start_Vbox (Ctxt : in out Format_Ctxt);
       procedure Close_Vbox (Ctxt : in out Format_Ctxt);
+      procedure Start_Psl (Ctxt : in out Format_Ctxt);
+      procedure Close_Psl (Ctxt : in out Format_Ctxt);
       procedure Valign (Ctxt : in out Format_Ctxt; Point : Valign_Type);
       procedure Disp_Token (Ctxt : in out Format_Ctxt; Tok : Token_Type);
       procedure Start_Lit (Ctxt : in out Format_Ctxt; Tok : Token_Type);
@@ -343,6 +346,22 @@ package body Vhdl.Formatters is
          end loop;
       end Skip_Spaces;
 
+      --  The scanner recognizes the PSL keywords and operators only in PSL
+      --  mode.
+      procedure Start_Psl (Ctxt : in out Format_Ctxt)
+      is
+         pragma Unreferenced (Ctxt);
+      begin
+         Scanner.Flag_Psl := True;
+      end Start_Psl;
+
+      procedure Close_Psl (Ctxt : in out Format_Ctxt)
+      is
+         pragma Unreferenced (Ctxt);
+      begin
+         Scanner.Flag_Psl := False;
+      end Close_Psl;
+
       procedure Valign (Ctxt : in out Format_Ctxt; Point : Valign_Type) is
       begin
          if Ctxt.Enable then
@@ -387,6 +406,10 @@ package body Vhdl.Formatters is
       procedure Disp_Token (Ctxt : in out Format_Ctxt; Tok : Token_Type) is
       begin
          Skip_Spaces (Ctxt);
+         if Tok = Tok_Bar_Arrow and then Current_Token = Tok_Left_Paren then
+            --  '{ sere } (property)' is the same as '{ sere } |-> (property)'
+            return;
+         end if;
          if Ctxt.Enable then
             Append_Token (Ctxt, Tok);
          end if;

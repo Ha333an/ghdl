@@ -45,6 +45,11 @@ package Vhdl.Prints is
    --  Iir_Kinds_Interface_Declaration
    procedure Start_Node (Ctxt : in out Disp_Ctxt; N : Iir) is null;
 
+   --  Called at the start of a PSL declaration, clause or directive, and
+   --  after its last PSL token.
+   procedure Start_Psl (Ctxt : in out Disp_Ctxt) is null;
+   procedure Close_Psl (Ctxt : in out Disp_Ctxt) is null;
+
    procedure Valign (Ctxt : in out Disp_Ctxt; Point : Valign_Type)
      is abstract;
    procedure Disp_Token (Ctxt : in out Disp_Ctxt; Tok : Token_Type)
