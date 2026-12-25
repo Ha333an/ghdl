@@ -3064,8 +3064,8 @@ package body Vhdl.Canon is
                        (El,
                         Sem_Inst.Copy_Tree (Get_Formal_Conversion (Assoc)));
                      Set_Collapse_Signal_Flag
-                       (Assoc,
-                        Sem.Can_Collapse_Signals (Assoc, Formal));
+                       (El,
+                        Sem.Can_Collapse_Signals (El, Formal));
                   when Iir_Kind_Association_Element_By_Individual =>
                      Set_Actual_Type (El, Get_Actual_Type (Assoc));
                   when others =>
@@ -3080,45 +3080,37 @@ package body Vhdl.Canon is
             end loop;
          end Copy_Association;
 
-         procedure Advance
-           (Assoc : in out Iir; Inter : in out Iir; Skip_Inter : Iir) is
-         begin
-            loop
-               Next_Association_Interface (Assoc, Inter);
-               exit when Assoc = Null_Iir;
-               exit when
-                 Get_Association_Interface (Assoc, Inter) /= Skip_Inter;
-            end loop;
-         end Advance;
-
          Inter : Iir;
-         F_El : Iir;
-         F_Inter : Iir;
-         S_El : Iir;
-         S_Inter : Iir;
+         El : Iir;
+         El_Inter : Iir;
       begin
-         F_El := First_Chain;
-         F_Inter := Inter_Chain;
          Chain_Init (First, Last);
          Inter := Inter_Chain;
          while Inter /= Null_Iir loop
-            --  Consistency check.
-            pragma Assert (Get_Association_Interface (F_El, F_Inter) = Inter);
+            --  Note: associations by name can be in any order.
 
             --  Find the association in the second chain.
-            S_El := Find_First_Association_For_Interface
+            El := Find_First_Association_For_Interface
               (Sec_Chain, Inter_Chain, Inter);
 
-            if S_El /= Null_Iir
-              and then Get_Kind (S_El) /= Iir_Kind_Association_Element_Open
+            if El = Null_Iir
+              or else Get_Kind (El) = Iir_Kind_Association_Element_Open
             then
-               --  Exists and not open: use it.
-               S_Inter := Inter;
-               Copy_Association (S_El, S_Inter, Inter);
-               Advance (F_El, F_Inter, Inter);
+               --  Does not exist or open: use the one from first chain.
+               El := Find_First_Association_For_Interface
+                 (First_Chain, Inter_Chain, Inter);
+            end if;
+
+            if El /= Null_Iir then
+               El_Inter := Inter;
+               Copy_Association (El, El_Inter, Inter);
             else
-               --  Does not exist: use the one from first chain.
-               Copy_Association (F_El, F_Inter, Inter);
+               --  Not associated.
+               El := Create_Iir (Iir_Kind_Association_Element_Open);
+               Location_Copy (El, Comp_Conf);
+               Set_Formal (El, Build_Simple_Name (Inter, Comp_Conf));
+               Set_Whole_Association_Flag (El, True);
+               Chain_Append (First, Last, El);
             end if;
             Inter := Get_Chain (Inter);
          end loop;
