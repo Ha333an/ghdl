@@ -901,41 +901,114 @@ package body Synth.Vhdl_Oper is
          return Create_Value_Net (N, Create_Res_Bound (L));
       end Synth_Shift;
 
+      --  Rotation for any count, which can be negative.
       function Synth_Rotation (Id : Module_Id) return Valtyp
       is
-         Amt : Int64;
-         Ww : Width;
+         Len : constant Width := L.Typ.W;
+         Cnt_W : constant Width := Netlists.Utils.Clog2 (Len);
          L1, R1 : Net;
+         Ww : Width;
          N : Net;
       begin
+         L1 := Get_Net (Ctxt, L);
+
+         if Len <= 1 then
+            return Create_Value_Net (L1, Create_Res_Bound (L));
+         end if;
+
+         --  The rotation gates need a count less than the length of the
+         --  vector.  Rotating by COUNT mod LEN is the same as rotating by
+         --  COUNT, even if COUNT is negative.
          if Is_Static_Val (R.Val) then
-            Amt := Get_Static_Discrete (R);
-            if Amt < 0 then
-               raise Internal_Error;
-            end if;
-            Amt := Amt mod Int64 (L.Typ.W);
-            R1 := Build_Const_UB32 (Ctxt, Uns32 (Amt), R.Typ.W);
+            R1 := Build_Const_UB32
+              (Ctxt, Uns32 (Get_Static_Discrete (R) mod Int64 (Len)), Cnt_W);
             Set_Location (R1, Expr);
          else
-            --  The amount should be positive.
             R1 := Get_Net (Ctxt, R);
-            Ww := Netlists.Utils.Clog2 (L.Typ.W);
-            if R.Typ.W >= Ww then
-               if Mutils.Is_Power2 (Uns64 (L.Typ.W)) then
-                  R1 := Build2_Trunc (Ctxt, Id_Utrunc, R1, Ww, +Expr);
-               else
-                  Error_Msg_Synth
-                    (Syn_Inst, Expr,
-                     "vector length of rotation must be a power of 2");
-                  return L;
-               end if;
+            if not Mutils.Is_Power2 (Uns64 (Len)) then
+               --  Add a sign bit to the length (and to the count if needed).
+               Ww := Width'Max (R.Typ.W, Cnt_W) + 1;
+               R1 := Build2_Resize
+                 (Ctxt, R1, Ww, R.Typ.Drange.Is_Signed, +Expr);
+               N := Build2_Const_Uns (Ctxt, Uns64 (Len), Ww);
+               Set_Location (N, Expr);
+               R1 := Build_Dyadic (Ctxt, Id_Smod, R1, N);
+               Set_Location (R1, Expr);
             end if;
+            R1 := Build2_Resize
+              (Ctxt, R1, Cnt_W, R.Typ.Drange.Is_Signed, +Expr);
          end if;
-         L1 := Get_Net (Ctxt, L);
+
          N := Build_Shift_Rotate (Ctxt, Id, L1, R1);
          Set_Location (N, Expr);
          return Create_Value_Net (N, Create_Res_Bound (L));
       end Synth_Rotation;
+
+      --  Predefined SLA and SRA.  For a shift to the left, the rightmost
+      --  element is replicated.
+      function Synth_Predefined_Sha (Is_Left : Boolean) return Valtyp
+      is
+         L1, R1, Nr1 : Net;
+         Cond, Bit0, Nleft, Nright : Net;
+         N : Net;
+
+         function Build_Sla (Cnt : Net) return Net
+         is
+            N0, N1 : Net;
+         begin
+            --  If the rightmost element is 0.
+            N0 := Build_Shift_Rotate (Ctxt, Id_Lsl, L1, Cnt);
+            Set_Location (N0, Expr);
+
+            --  If the rightmost element is 1.
+            N1 := Build_Monadic (Ctxt, Id_Not, L1);
+            Set_Location (N1, Expr);
+            N1 := Build_Shift_Rotate (Ctxt, Id_Lsl, N1, Cnt);
+            Set_Location (N1, Expr);
+            N1 := Build_Monadic (Ctxt, Id_Not, N1);
+            Set_Location (N1, Expr);
+
+            Bit0 := Build_Extract (Ctxt, L1, 0, 1);
+            Set_Location (Bit0, Expr);
+            N0 := Build_Mux2 (Ctxt, Bit0, N0, N1);
+            Set_Location (N0, Expr);
+            return N0;
+         end Build_Sla;
+      begin
+         L1 := Get_Net (Ctxt, L);
+         R1 := Get_Net (Ctxt, R);
+
+         if Is_Positive (R) then
+            if Is_Left then
+               N := Build_Sla (R1);
+            else
+               N := Build_Shift_Rotate (Ctxt, Id_Asr, L1, R1);
+               Set_Location (N, Expr);
+            end if;
+         else
+            Nr1 := Build_Monadic (Ctxt, Id_Neg, R1);
+            Set_Location (Nr1, Expr);
+            if Is_Left then
+               Nleft := Build_Sla (R1);
+               Nright := Build_Shift_Rotate (Ctxt, Id_Asr, L1, Nr1);
+            else
+               Nleft := Build_Sla (Nr1);
+               Nright := Build_Shift_Rotate (Ctxt, Id_Asr, L1, R1);
+            end if;
+            Set_Location (Nright, Expr);
+
+            --  Extract the sign bit.
+            Cond := Build_Extract (Ctxt, R1, Get_Width (R1) - 1, 1);
+            Set_Location (Cond, Expr);
+            if Is_Left then
+               N := Build_Mux2 (Ctxt, Cond, Nleft, Nright);
+            else
+               N := Build_Mux2 (Ctxt, Cond, Nright, Nleft);
+            end if;
+            Set_Location (N, Expr);
+         end if;
+         return Create_Value_Net (N, Create_Res_Bound (L));
+      end Synth_Predefined_Sha;
 
       --  Resize L to R bit according to IS_SIGNED.
       function Synth_Conv_Vector (Is_Signed : Boolean) return Valtyp
@@ -2093,6 +2166,31 @@ package body Synth.Vhdl_Oper is
             | Iir_Predefined_Ieee_Numeric_Std_Rol_Sgn_Int
             | Iir_Predefined_Ieee_1164_Vector_Rol =>
             return Synth_Rotation (Id_Rol);
+
+         when Iir_Predefined_Array_Sll
+            | Iir_Predefined_Array_Srl
+            | Iir_Predefined_Array_Sla
+            | Iir_Predefined_Array_Sra
+            | Iir_Predefined_Array_Rol
+            | Iir_Predefined_Array_Ror =>
+            --  The elements are bit or boolean.
+            if L.Typ.W = 0 then
+               return L;
+            end if;
+            case Iir_Predefined_Shift_Functions (Def) is
+               when Iir_Predefined_Array_Sll =>
+                  return Synth_Shift (Id_Lsl, Id_Lsr);
+               when Iir_Predefined_Array_Srl =>
+                  return Synth_Shift (Id_Lsr, Id_Lsl);
+               when Iir_Predefined_Array_Sla =>
+                  return Synth_Predefined_Sha (True);
+               when Iir_Predefined_Array_Sra =>
+                  return Synth_Predefined_Sha (False);
+               when Iir_Predefined_Array_Rol =>
+                  return Synth_Rotation (Id_Rol);
+               when Iir_Predefined_Array_Ror =>
+                  return Synth_Rotation (Id_Ror);
+            end case;
 
          when Iir_Predefined_Endfile =>
             declare
