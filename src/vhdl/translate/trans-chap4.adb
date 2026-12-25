@@ -1869,7 +1869,7 @@ package body Trans.Chap4 is
       end if;
 
       Info := Add_Info (Decl, Kind_Alias);
-      if Is_Signal_Name (Decl) then
+      if Is_Signal_Name (Decl, True) then
          Info.Alias_Kind := Mode_Signal;
       else
          Info.Alias_Kind := Mode_Value;

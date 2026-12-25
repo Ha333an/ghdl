@@ -765,7 +765,10 @@ package body Simul.Vhdl_Elab is
 
          case Iir_Kinds_Mode_View_Element_Definition (Get_Kind (View_El)) is
             when Iir_Kind_Simple_Mode_View_Element =>
-               if Get_Mode (View_El) /= Iir_In_Mode xor Reversed then
+               --  Note: the converse of an inout is an inout.
+               if Get_Mode (View_El) = Iir_Inout_Mode
+                 or else ((Get_Mode (View_El) /= Iir_In_Mode) xor Reversed)
+               then
                   Increment_Nbr_Sources (Sub_Ep, View);
                end if;
             when Iir_Kind_Record_Mode_View_Element =>
@@ -822,6 +825,11 @@ package body Simul.Vhdl_Elab is
          Extract_Mode_View_Decl
            (Get_Mode_View_Indication (Get_Named_Entity (Name)),
             Res_View, Res_Reversed);
+         Res_Mode := Iir_Unknown_Mode;
+      elsif Get_Kind (Name) = Iir_Kind_Interface_View_Declaration then
+         --  The interface itself (association by position).
+         Extract_Mode_View_Decl
+           (Get_Mode_View_Indication (Name), Res_View, Res_Reversed);
          Res_Mode := Iir_Unknown_Mode;
       else
          Extract_Sub_View

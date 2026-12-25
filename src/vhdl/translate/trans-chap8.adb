@@ -2844,7 +2844,7 @@ package body Trans.Chap8 is
                   --  Actual is an object.
                   if (Get_Kind (Formal)
                         = Iir_Kind_Interface_Constant_Declaration)
-                    and then Is_Signal_Object (Act_Obj)
+                    and then Is_Signal_Object (Act_Obj, True)
                   then
                      --  The value of the signal needs to be captured.
                      return True;

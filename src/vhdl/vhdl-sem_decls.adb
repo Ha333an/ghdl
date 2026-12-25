@@ -1776,7 +1776,7 @@ package body Vhdl.Sem_Decls is
 
       Set_Name_Staticness (Alias, Get_Name_Staticness (N_Name));
       Set_Expr_Staticness (Alias, Get_Expr_Staticness (N_Name));
-      if Is_Signal_Object (N_Name) then
+      if Is_Signal_Object (N_Name, True) then
          Set_Type_Has_Signal (N_Type);
       end if;
    end Sem_Object_Alias_Declaration;
