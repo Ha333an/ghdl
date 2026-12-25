@@ -4080,7 +4080,10 @@ package body Vhdl.Sem_Expr is
       --  Analyze aggregate elements.
       if Constrained then
          Expr_Staticness := Get_Type_Staticness (Index_Type);
-         if Expr_Staticness /= Locally then
+         if Expr_Staticness /= Locally
+           and then Get_Kind (Aggr) = Iir_Kind_Aggregate
+         then
+            --  (AGGR can be a string literal for the last dimension).
             --  Cannot be statically built as the bounds are not known and
             --  must be checked at run-time.
             Set_Aggregate_Expand_Flag (Aggr, False);
