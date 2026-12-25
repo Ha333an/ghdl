@@ -519,9 +519,11 @@ package body Simul.Vhdl_Simul is
    begin
       Pfx := Synth_Target (Inst, Get_Prefix (Expr));
       pragma Assert (Pfx.Kind = Target_Simple);
-      --  TODO: alias.
-      pragma Assert (Pfx.Obj.Val /= null
-                       and then Pfx.Obj.Val.Kind = Value_Signal);
+      pragma Assert (Pfx.Obj.Val /= null);
+      if Pfx.Obj.Val.Kind = Value_Alias then
+         Pfx.Off := Pfx.Off + Pfx.Obj.Val.A_Off;
+         Pfx.Obj := (Pfx.Obj.Val.A_Typ, Pfx.Obj.Val.A_Obj);
+      end if;
       E := Read_Signal_Flag
         ((Pfx.Targ_Type, Get_Sig_Mem (Pfx.Obj.Val, Pfx.Off.Net_Off)), Kind);
       if Kind = Read_Signal_Not_Driving then
@@ -1382,7 +1384,7 @@ package body Simul.Vhdl_Simul is
          return;
       end if;
 
-      Sel := Synth_Expression (Inst, Get_Expression (Stmt));
+      Sel := Synth_Expression_With_Basetype (Inst, Get_Expression (Stmt));
 
       Wf := Execute_Static_Choices (Inst, Choices, Sel, Matching);
       Wf := Get_Associated_Chain (Wf);
@@ -1500,8 +1502,9 @@ package body Simul.Vhdl_Simul is
                   Val : Valtyp;
                begin
                   Synth.Vhdl_Stmts.Init_For_Loop_Statement (Inst, Stmt, Val);
-                  if Elab.Vhdl_Objtypes.In_Range (Val.Typ.Drange,
-                                                  Read_Discrete (Val))
+                  if Get_Sequential_Statement_Chain (Stmt) /= Null_Node
+                    and then Elab.Vhdl_Objtypes.In_Range (Val.Typ.Drange,
+                                                          Read_Discrete (Val))
                   then
                      Stmt := Get_Sequential_Statement_Chain (Stmt);
                   else

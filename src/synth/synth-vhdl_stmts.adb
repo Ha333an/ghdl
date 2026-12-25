@@ -435,6 +435,12 @@ package body Synth.Vhdl_Stmts is
       pragma Assert (Base_Typ.Kind = Type_Unbounded_Vector
                        or Base_Typ.Kind = Type_Unbounded_Array);
 
+      if Is_Fully_Constrained_Type (Targ_Type)
+        and then not Is_One_Dimensional_Array_Type (Base_Type)
+      then
+         return Synth_Subtype_Indication (Syn_Inst, Targ_Type);
+      end if;
+
       if Is_Fully_Constrained_Type (Targ_Type) then
          --  If the aggregate subtype is known, just use it.
          Bnd := Vhdl_Expr.Synth_Array_Bounds (Syn_Inst, Targ_Type, 1);
@@ -544,7 +550,8 @@ package body Synth.Vhdl_Stmts is
            | Iir_Kind_Dereference
            | Iir_Kind_Dot_Attribute
            | Iir_Kinds_Signal_Attribute
-           | Iir_Kind_External_Signal_Name =>
+           | Iir_Kind_External_Signal_Name
+           | Iir_Kind_External_Variable_Name =>
             declare
                Base : Valtyp;
                Typ : Type_Acc;
@@ -672,7 +679,16 @@ package body Synth.Vhdl_Stmts is
                Pos := Targ_Bnd.Len;
                while Is_Valid (Choice) loop
                   Assoc_Expr := Get_Associated_Expr (Choice);
-                  Targ_Info := Synth_Target (Inst, Assoc_Expr);
+                  if Target_Typ.Kind = Type_Array
+                    and then not Target_Typ.Alast
+                  then
+                     --  A sub-aggregate of a multi-dimensional array.
+                     Targ_Info := (Kind => Target_Aggregate,
+                                   Targ_Type => Target_Typ.Arr_El,
+                                   Aggr => Assoc_Expr);
+                  else
+                     Targ_Info := Synth_Target (Inst, Assoc_Expr);
+                  end if;
                   case Get_Kind (Choice) is
                      when Iir_Kind_Choice_By_None =>
                         if Get_Element_Type_Flag (Choice) then
@@ -2277,6 +2293,11 @@ package body Synth.Vhdl_Stmts is
          Inter_Type := Get_Type (Inter);
       end if;
       Inter_Typ := Get_Elaborated_Subtype_Indication (Subprg_Inst, Inter_Type);
+      if Inter_Typ = null then
+         Error_Msg_Synth
+           (Caller_Inst, Loc, "subprogram called before its elaboration");
+         return No_Valtyp;
+      end if;
 
       if Get_Kind (Inter) = Iir_Kind_Interface_Constant_Declaration
         or else (Get_Kind (Inter) = Iir_Kind_Interface_Variable_Declaration
