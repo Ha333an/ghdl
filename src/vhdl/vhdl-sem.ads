@@ -36,6 +36,9 @@ package Vhdl.Sem is
 
    --  INTER_PARENT contains generics interfaces;
    --  ASSOC_PARENT constains generic aspects.
+   --  The function returns False in case of error.
+   function Sem_Generic_Association_Chain
+     (Inter_Parent : Iir; Assoc_Parent : Iir) return Boolean;
    procedure Sem_Generic_Association_Chain
      (Inter_Parent : Iir; Assoc_Parent : Iir);
 

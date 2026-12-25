@@ -359,8 +359,13 @@ package body Elab.Vhdl_Decls is
             --  Reshape bounds.
             Res := Exec_Subtype_Conversion (Res, Obj_Typ, True, Decl);
          end if;
-         Res.Typ := Unshare (Res.Typ, Instance_Pool);
-         Res := Unshare (Res, Instance_Pool);
+         if Res = No_Valtyp then
+            --  In case of error (length mismatch).
+            Set_Error (Syn_Inst);
+         else
+            Res.Typ := Unshare (Res.Typ, Instance_Pool);
+            Res := Unshare (Res, Instance_Pool);
+         end if;
       end if;
       Create_Object (Syn_Inst, Decl, Res);
       Release_Expr_Pool (Marker);

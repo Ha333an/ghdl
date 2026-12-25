@@ -702,6 +702,15 @@ package body Vhdl.Sem_Assocs is
             Set_Choice_Staticness (Base_Assoc, None);
          end if;
 
+         if Get_Type (Index) = Null_Iir
+           or else (Get_Kind (Get_Base_Type (Get_Type (Index)))
+                      not in Iir_Kinds_Discrete_Type_Definition)
+         then
+            --  Error already reported.
+            Choice := Null_Iir;
+            return;
+         end if;
+
          --  Find index in choice list.
          Last_Choice := Null_Iir;
          Choice := Get_Individual_Association_Chain (Sub_Assoc);
@@ -842,6 +851,10 @@ package body Vhdl.Sem_Assocs is
            | Iir_Kind_Selected_Element =>
             Add_Individual_Association_1
               (Iassoc, Get_Prefix (Formal_Object), False);
+            if Iassoc = Null_Iir then
+               --  In case of error.
+               return;
+            end if;
          when Iir_Kinds_Interface_Object_Declaration =>
             --  At the root of the formal.
             pragma Assert
@@ -862,6 +875,14 @@ package body Vhdl.Sem_Assocs is
          when others =>
             Error_Kind ("add_individual_association_1(3)", Formal);
       end case;
+
+      if Choice = Null_Iir then
+         --  In case of error (already reported).
+         Set_Choice_Staticness (Iassoc, None);
+         Set_Choice_Staticness (Base_Assoc, None);
+         Iassoc := Null_Iir;
+         return;
+      end if;
 
       Sub := Get_Associated_Expr (Choice);
       if Sub = Null_Iir then
@@ -912,6 +933,10 @@ package body Vhdl.Sem_Assocs is
       --  Create the individual association for the formal.
       Res_Iass := Iassoc;
       Add_Individual_Association_1 (Res_Iass, Formal, True);
+      if Res_Iass = Null_Iir then
+         --  In case of error (already reported).
+         return;
+      end if;
 
       Prev := Get_Associated_Expr (Res_Iass);
       if Prev = Null_Iir then

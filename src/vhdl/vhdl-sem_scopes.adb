@@ -1066,10 +1066,13 @@ package body Vhdl.Sem_Scopes is
       loop
          exit when Get_Declaration (Inter) = Old;
          Inter := Get_Next_Interpretation (Inter);
-         pragma Assert (Valid_Interpretation (Inter));
+         if not Valid_Interpretation (Inter) then
+            --  OLD was not added, as it is an homograph of another
+            --  declaration (error already reported).
+            return;
+         end if;
       end loop;
       Interpretations.Table (Inter).Decl := Decl;
-      pragma Assert (Get_Next_Interpretation (Inter) = No_Name_Interpretation);
    end Replace_Name;
 
    procedure Add_Alias_Name (Decl : Iir)

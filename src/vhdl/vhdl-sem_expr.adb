@@ -3887,8 +3887,8 @@ package body Vhdl.Sem_Expr is
             Len_Staticness := Nodes.Min
               (Len_Staticness, Index_Staticness);
          when Unknown =>
-            --  Must have been caught by Is_Error.
-            raise Internal_Error;
+            --  Error in the index subtype.
+            Len_Staticness := None;
       end case;
    end Sem_Array_Aggregate_Choice_Length;
 

@@ -17,6 +17,7 @@
 with Flags; use Flags;
 with Name_Table;
 with Files_Map;
+with Vhdl.Nodes_Meta;
 with Vhdl.Std_Package;
 with Vhdl.Utils; use Vhdl.Utils;
 with Ada.Strings.Unbounded;
@@ -1149,10 +1150,16 @@ package body Vhdl.Errors is
          return Res;
       end Get_Declarator;
 
-      Expr_Decl : constant Iir := Get_Declarator (Get_Type (Expr));
       Type_Decl : constant Iir := Get_Declarator (A_Type);
+      Expr_Decl : Iir;
       Expr_Parent, Type_Parent : Iir;
    begin
+      if not Vhdl.Nodes_Meta.Has_Type (Get_Kind (Expr)) then
+         --  Not an expression (like the name of a type).
+         return;
+      end if;
+      Expr_Decl := Get_Declarator (Get_Type (Expr));
+
       if Expr_Decl = Null_Iir
         or else Type_Decl = Null_Iir
         or else Expr_Decl = Type_Decl

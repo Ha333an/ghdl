@@ -1864,6 +1864,9 @@ package body Vhdl.Sem is
          when Iir_Kind_Allocator_By_Expression =>
             return Are_Trees_Equal (Get_Expression (Left),
                                     Get_Expression (Right));
+         when Iir_Kind_Error =>
+            --  Error already reported.
+            return True;
          when others =>
             Error_Kind ("are_trees_equal", Left);
       end case;

@@ -29,6 +29,7 @@ with Vhdl.Sem; use Vhdl.Sem;
 with Vhdl.Sem_Lib; use Vhdl.Sem_Lib;
 with Vhdl.Sem_Scopes; use Vhdl.Sem_Scopes;
 with Vhdl.Sem_Assocs; use Vhdl.Sem_Assocs;
+with Vhdl.Nodes_Meta;
 with Vhdl.Nodes_Utils; use Vhdl.Nodes_Utils;
 with Vhdl.Sem_Decls;
 with Vhdl.Sem_Inst;
@@ -895,6 +896,13 @@ package body Vhdl.Sem_Specs is
                   null;
             end case;
       end case;
+
+      if not Vhdl.Nodes_Meta.Has_Parent (Get_Kind (Decl)) then
+         --  Like a library.
+         Error_Msg_Sem (+Name, "%n cannot be decorated by an attribute",
+                        +Decl);
+         return;
+      end if;
 
       Parent := Get_Parent (Decl);
 

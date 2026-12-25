@@ -2249,7 +2249,12 @@ package body Vhdl.Sem_Stmts is
 
       --  The associations.
       --  We first need to associate then generics.
-      Sem_Generic_Association_Chain (Decl, Stmt);
+      if not Sem_Generic_Association_Chain (Decl, Stmt) then
+         if Component_Need_Instance (Decl, True) then
+            --  Cannot instantiate in case of error in the associations.
+            return;
+         end if;
+      end if;
       if Component_Need_Instance (Decl, True) then
          --  Can be an entity or a component.
          --  The generics have been associated, can now instantiate the whole

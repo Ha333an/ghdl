@@ -19,6 +19,7 @@ with Types; use Types;
 with Errorout; use Errorout;
 with Vhdl.Errors; use Vhdl.Errors;
 with Vhdl.Evaluation; use Vhdl.Evaluation;
+with Vhdl.Nodes_Meta;
 with Vhdl.Sem_Utils;
 with Vhdl.Sem_Expr; use Vhdl.Sem_Expr;
 with Vhdl.Sem_Scopes; use Vhdl.Sem_Scopes;
@@ -2464,6 +2465,12 @@ package body Vhdl.Sem_Types is
          when others =>
             null;
       end case;
+
+      if not Vhdl.Nodes_Meta.Has_Subtype_Type_Mark (Get_Kind (Def)) then
+         --  Can happen for the actual of an interface type.
+         Error_Msg_Sem (+Def, "subtype indication expected");
+         return Create_Error_Type (Def);
+      end if;
 
       --  Analyze the type mark.
       Type_Mark_Name := Get_Subtype_Type_Mark (Def);

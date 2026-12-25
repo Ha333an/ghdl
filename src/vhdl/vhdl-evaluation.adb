@@ -4443,7 +4443,10 @@ package body Vhdl.Evaluation is
 
    function Eval_Expr_If_Static (Expr : Iir) return Iir is
    begin
-      if Expr /= Null_Iir and then Get_Expr_Staticness (Expr) = Locally then
+      if Expr /= Null_Iir
+        and then Vhdl.Nodes_Meta.Has_Expr_Staticness (Get_Kind (Expr))
+        and then Get_Expr_Staticness (Expr) = Locally
+      then
          --  Evaluate only when there is a positive effect.
          if Can_Eval_Value (Expr, True) then
             return Eval_Expr_Keep_Orig (Expr, False);
@@ -4682,6 +4685,11 @@ package body Vhdl.Evaluation is
       Imp : Iir;
       L, R : Int64;
    begin
+      if Expr = Null_Iir then
+         --  In case of error.
+         return -1;
+      end if;
+
       case Get_Kind (Expr) is
          when Iir_Kind_Parenthesis_Expression =>
             return Get_Static_Expr_Length (Get_Expression (Expr));

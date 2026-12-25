@@ -2152,8 +2152,8 @@ package body Vhdl.Sem_Inst is
                     | Iir_Kind_Slice_Name =>
                      Formal := Get_Prefix (Formal);
                   when others =>
-                     --  TODO.
-                     raise Internal_Error;
+                     --  In case of error.
+                     exit;
                end case;
             end loop;
          end if;
