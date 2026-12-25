@@ -253,6 +253,10 @@ package body Synth.Vhdl_Aggr is
                      begin
                         Val := Synth_Expression_With_Basetype
                           (Syn_Inst, Value);
+                        if Val = No_Valtyp then
+                           Err_P := True;
+                           exit;
+                        end if;
                         Val_Len := Get_Bound_Length (Val.Typ);
                         pragma Assert (Stride = 1);
                         if Pos - First_Pos > Nat32 (Bound.Len - Val_Len) then
@@ -344,11 +348,17 @@ package body Synth.Vhdl_Aggr is
                         --  FIXME: can the expression be unbounded ?
                         Val := Synth_Expression_With_Basetype
                           (Syn_Inst, Value);
+                        if Val = No_Valtyp then
+                           Err_P := True;
+                           exit;
+                        end if;
                         --  The length must match the range.
                         Rng_Len := Get_Range_Length (Rng);
                         if Get_Bound_Length (Val.Typ) /= Rng_Len then
                            Error_Msg_Synth
                              (Syn_Inst, Value, "length doesn't match range");
+                           Err_P := True;
+                           exit;
                         end if;
                         pragma Assert (Stride = 1);
                         Get_Index_Offset
@@ -366,6 +376,9 @@ package body Synth.Vhdl_Aggr is
             exit when not Get_Same_Alternative_Flag (Assoc);
             exit when Err_P;
          end loop;
+
+         --  In case of error, ASSOC may not have been advanced.
+         exit when Err_P;
       end loop;
 
       if not Err_P and then Nbr_Els /= Nat32 (Bound.Len) then

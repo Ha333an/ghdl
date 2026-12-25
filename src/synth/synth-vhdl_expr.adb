@@ -1385,6 +1385,12 @@ package body Synth.Vhdl_Expr is
             Error := True;
             return;
          end if;
+         if Res_Bnd.Len > Pfx_Bnd.Len then
+            Error_Msg_Synth
+              (Syn_Inst, Name, "slice is longer than its prefix");
+            Error := True;
+            return;
+         end if;
          --  The bounds are not known, only the length.  Use normalized bounds,
          --  so that the slice can be used as a value (eg: 'range of an
          --  interface).
@@ -1470,6 +1476,10 @@ package body Synth.Vhdl_Expr is
       Res         : Net;
    begin
       Clk := Get_Net (Ctxt, Synth_Expression (Syn_Inst, Prefix));
+      if Clk = No_Net or else Get_Width (Clk) /= 1 then
+         Error_Msg_Synth (Syn_Inst, Prefix, "clock is not a single bit");
+         return No_Net;
+      end if;
       if Get_Kind (Expr) /= Iir_Kind_Equality_Operator then
          Error_Msg_Synth
            (Syn_Inst, Expr, "ill-formed clock-level, '=' expected");
