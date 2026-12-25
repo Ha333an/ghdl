@@ -11193,8 +11193,11 @@ package body Vhdl.Parse is
    --                         | component_instantiation_statement
    --                         | generate_statement
    --
-   function Parse_Concurrent_Statement (Parent : Iir; Prev_Label : Name_Id)
-                                        return Iir
+   --  If PREV_LABEL is not null, the label has already been parsed and
+   --  PREV_LOC is its location.
+   function Parse_Concurrent_Statement
+     (Parent : Iir; Prev_Label : Name_Id; Prev_Loc : Location_Type)
+     return Iir
    is
       Stmt: Iir;
       Label: Name_Id;
@@ -11229,6 +11232,7 @@ package body Vhdl.Parse is
          -- Try to find a label.
          if Prev_Label /= Null_Identifier then
             Label := Prev_Label;
+            Loc := Prev_Loc;
          elsif Current_Token = Tok_Identifier then
             Label := Current_Identifier;
 
@@ -11434,7 +11438,8 @@ package body Vhdl.Parse is
       -- begin was just parsed.
       Last_Stmt := Null_Iir;
       loop
-         Stmt := Parse_Concurrent_Statement (Parent, Null_Identifier);
+         Stmt := Parse_Concurrent_Statement
+           (Parent, Null_Identifier, No_Location);
          exit when Stmt = Null_Iir;
 
          --  Append it to the chain.
@@ -12564,7 +12569,7 @@ package body Vhdl.Parse is
                if Label = Null_Identifier then
                   Item := Parse_Declaration (Res, Res);
                else
-                  Item := Parse_Concurrent_Statement (Res, Label);
+                  Item := Parse_Concurrent_Statement (Res, Label, Loc);
                end if;
 
             when Tok_End
@@ -12590,7 +12595,7 @@ package body Vhdl.Parse is
                --  Do not recognize PSL keywords.  This is required for
                --  'boolean' which is a PSL keyword.
                Vhdl.Scanner.Flag_Psl := False;
-               Item := Parse_Concurrent_Statement (Res, Label);
+               Item := Parse_Concurrent_Statement (Res, Label, Loc);
                exit when Item = Null_Iir;
          end case;
 

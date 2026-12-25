@@ -30,7 +30,7 @@ fi
 analyze cnt_ent.psl
 for mode in --jit --elab-jit --interp; do
   "$GHDL" -r $mode $GHDL_STD_FLAGS tb > ent.log 2>&1
-  grep -q "^cnt_ent.psl:5:12:@75ns:(psl assertion error): Assertion" ent.log
+  grep -q "^cnt_ent.psl:5:3:@75ns:(psl assertion error): Assertion" ent.log
 done
 elab_simulate tb --psl-report=ent.json
 test "$(grep -c '"status": "failed"' ent.json)" -eq 2
@@ -41,7 +41,7 @@ clean
 analyze helper.vhdl sub.vhdl top.vhdl v_a2.psl
 for mode in --jit --elab-jit --interp; do
   "$GHDL" -r $mode $GHDL_STD_FLAGS top > a2.log 2>&1
-  test "$(grep -c "^v_a2.psl:11:11:@55ns:.*cnt too large" a2.log)" -eq 2
+  test "$(grep -c "^v_a2.psl:11:3:@55ns:.*cnt too large" a2.log)" -eq 2
 done
 clean
 
