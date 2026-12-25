@@ -2372,41 +2372,6 @@ package body Synth.Vhdl_Stmts is
       end case;
    end Info_To_Valtyp;
 
-   --  For simulation, the width of the types and the net offsets are in number
-   --  of scalar elements for the type of a signal, but not for a subtype
-   --  created for an interface.  Return T (the subtype of an interface) with
-   --  the widths and the offsets of OBJ (the subtype of the signal).
-   function Adjust_Signal_Type (T : Type_Acc; Obj : Type_Acc) return Type_Acc
-   is
-      Els : Rec_El_Array_Acc;
-      Res : Type_Acc;
-   begin
-      if T = Obj or else T.Wkind = Wkind_Sim then
-         return T;
-      end if;
-
-      case T.Kind is
-         when Type_Array =>
-            Res := Create_Array_Type
-              (T.Abound, T.Is_Bnd_Static, T.Alast,
-               Adjust_Signal_Type (T.Arr_El, Obj.Arr_El));
-         when Type_Record =>
-            Els := Create_Rec_El_Array (T.Rec.Len);
-            for I in Els.E'Range loop
-               Els.E (I).Typ := Adjust_Signal_Type
-                 (T.Rec.E (I).Typ, Obj.Rec.E (I).Typ);
-            end loop;
-            Res := Create_Record_Type (T.Rec_Base, Els);
-            for I in Els.E'Range loop
-               Els.E (I).Offs := Obj.Rec.E (I).Offs;
-            end loop;
-         when others =>
-            return T;
-      end case;
-      Res.Wkind := Wkind_Sim;
-      return Res;
-   end Adjust_Signal_Type;
-
    function Synth_Subprogram_Association (Subprg_Inst : Synth_Instance_Acc;
                                           Caller_Inst : Synth_Instance_Acc;
                                           Inter : Node;
@@ -2593,11 +2558,12 @@ package body Synth.Vhdl_Stmts is
                --  types.
                Val := Synth_Subtype_Conversion
                  (Subprg_Inst, Val, Inter_Typ, True, Assoc);
-               if Val.Typ /= null and then Flags.Flag_Simulation then
-                  Val.Typ := Adjust_Signal_Type (Val.Typ, Info.Targ_Type);
-               end if;
             end if;
             if Val.Typ /= null then
+               if Flags.Flag_Simulation then
+                  --  The type may be the one of the interface.
+                  Convert_Type_Width (Val.Typ);
+               end if;
                Val.Typ := Unshare (Val.Typ, Instance_Pool);
             end if;
             return Val;
@@ -2832,6 +2798,10 @@ package body Synth.Vhdl_Stmts is
         Get_Kind (Inter);
       Count : constant Natural :=
         Count_Individual_Associations (Inter, First_Assoc);
+      --  For simulation, the offsets of a signal are in number of scalar
+      --  elements.
+      For_Signal : constant Boolean := Flags.Flag_Simulation
+        and then Inter_Kind = Iir_Kind_Interface_Signal_Declaration;
       Assoc : Node;
       Assocs : Assoc_Array_Acc;
       Formal_Typ : Type_Acc;
@@ -2864,6 +2834,9 @@ package body Synth.Vhdl_Stmts is
       Formal_Typ := Synth_Subtype_Indication
         (Caller_Inst, Get_Actual_Type (First_Assoc));
       Formal_Typ := Copy_Unbounded_Type (Formal_Typ, Inter_Typ);
+      if For_Signal and then Is_Bounded_Type (Formal_Typ) then
+         Convert_Type_Width (Formal_Typ);
+      end if;
 --      Formal_Typ := Unshare_Type_Instance (Formal_Typ, Inter_Typ);
 
       Res := (Formal_Typ, null);
@@ -2942,6 +2915,10 @@ package body Synth.Vhdl_Stmts is
                   Formal_Typ.Arr_El);
             when others => raise Internal_Error;
          end case;
+
+         if For_Signal then
+            Convert_Type_Width (Formal_Typ);
+         end if;
 
          --  Re-evaluate the formals to re-compute the offset.
          Assoc := Get_Chain (First_Assoc);

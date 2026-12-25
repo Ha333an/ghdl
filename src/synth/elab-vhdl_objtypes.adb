@@ -807,6 +807,59 @@ package body Elab.Vhdl_Objtypes is
       return Res;
    end Create_Record_Type;
 
+   procedure Convert_Type_Width (T : Type_Acc) is
+   begin
+      if T.Wkind = Wkind_Sim then
+         return;
+      end if;
+      case T.Kind is
+         when Type_Bit
+        | Type_Logic
+        | Type_Discrete
+        | Type_Float =>
+            T.W := 1;
+            T.Wkind := Wkind_Sim;
+         when Type_Vector
+           | Type_Array =>
+            Convert_Type_Width (T.Arr_El);
+            T.W := T.Abound.Len * T.Arr_El.W;
+            T.Wkind := Wkind_Sim;
+         when Type_Record =>
+            declare
+               Base : constant Type_Acc := T.Rec_Base;
+               Off : Uns32;
+            begin
+               Off := 0;
+               --  For offsets: first static types, then the others.
+               for Static in reverse Boolean loop
+                  for I in T.Rec.E'Range loop
+                     if Static then
+                        Convert_Type_Width (T.Rec.E (I).Typ);
+                     end if;
+                     if Base.Rec.E (I).Typ.Is_Static = Static then
+                        T.Rec.E (I).Offs.Net_Off := Off;
+                        Off := Off + T.Rec.E (I).Typ.W;
+                     end if;
+                  end loop;
+               end loop;
+               T.W := Off;
+            end;
+            T.Wkind := Wkind_Sim;
+         when Type_Unbounded_Array
+           | Type_Unbounded_Vector =>
+            Convert_Type_Width (T.Uarr_El);
+            T.Wkind := Wkind_Sim;
+         when Type_Unbounded_Record
+           | Type_Array_Unbounded
+           | Type_Access =>
+            null;
+         when Type_Slice
+           | Type_Protected
+           | Type_File =>
+            raise Internal_Error;
+      end case;
+   end Convert_Type_Width;
+
    function Create_Unbounded_Record (Parent_Typ : Type_Acc;
                                      Els : Rec_El_Array_Acc) return Type_Acc
    is

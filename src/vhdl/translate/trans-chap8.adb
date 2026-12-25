@@ -2986,9 +2986,17 @@ package body Trans.Chap8 is
                --  updated when it changes (at each cycle is a worst case
                --  approximation).  Keep pointer to the individual value.
                Call_Assoc_Info := Add_Info (Assoc, Kind_Call_Assoc);
-               Call_Assoc_Info.Call_Assoc_Value (Mode_Value) := Create_Var
-                 (Create_Var_Identifier (Inter, "__VALP", Num),
-                  Get_Info (Ftype).Ortho_Ptr_Type (Mode_Value));
+               if Is_Unbounded_Type (Get_Info (Ftype)) then
+                  --  The value is a fat pointer, maybe in a temporary
+                  --  variable (if the actual is constrained): keep a copy.
+                  Call_Assoc_Info.Call_Assoc_Fat (Mode_Value) := Create_Var
+                    (Create_Var_Identifier (Inter, "__VALF", Num),
+                     Get_Info (Ftype).Ortho_Type (Mode_Value));
+               else
+                  Call_Assoc_Info.Call_Assoc_Value (Mode_Value) := Create_Var
+                    (Create_Var_Identifier (Inter, "__VALP", Num),
+                     Get_Info (Ftype).Ortho_Ptr_Type (Mode_Value));
+               end if;
                Num := Num + 1;
             end if;
          end;
@@ -3191,9 +3199,17 @@ package body Trans.Chap8 is
                   --  Keep reference to the value to update the whole object
                   --  at each call.
                   Assoc_Info := Get_Info (Assoc);
-                  New_Assign_Stmt
-                    (Get_Var (Assoc_Info.Call_Assoc_Value (Mode_Value)),
-                     M2E (Val));
+                  if Assoc_Info.Call_Assoc_Fat (Mode_Value) /= Null_Var then
+                     Copy_Fat_Pointer
+                       (Stabilize
+                          (Get_Var (Assoc_Info.Call_Assoc_Fat (Mode_Value),
+                                    Get_Info (Formal_Type), Mode_Value)),
+                        Stabilize (Val));
+                  else
+                     New_Assign_Stmt
+                       (Get_Var (Assoc_Info.Call_Assoc_Value (Mode_Value)),
+                        M2E (Val));
+                  end if;
                else
                   --  Assign the value to the whole object, as there is
                   --  only one call.
@@ -3224,7 +3240,7 @@ package body Trans.Chap8 is
       is
          Formal : constant Iir := Get_Association_Formal (Assoc, Inter);
          Formal_Type : constant Iir := Get_Type (Formal);
-         Ftype_Info : constant Type_Info_Acc := Get_Info (Formal_Type);
+         Ftype_Info : Type_Info_Acc;
          Base_Formal : constant Iir := Get_Interface_Of_Formal (Formal);
          Formal_Info : constant Interface_Info_Acc := Get_Info (Base_Formal);
          Formal_Object_Kind : constant Object_Kind_Type :=
@@ -3305,6 +3321,13 @@ package body Trans.Chap8 is
                New_Assign_Stmt (Ptr, V);
          end Assign_Params_Field;
       begin
+         --  For individual associations, be sure the type is translated.
+         --  That's required for slices.
+         if Formal /= Base_Formal then
+            Chap3.Translate_Anonymous_Subtype_Definition (Formal_Type, False);
+         end if;
+         Ftype_Info := Get_Info (Formal_Type);
+
          --  To translate user redefined operators,
          --  translate_operator_function_call creates associations, that
          --  have not corresponding infos.  Do not try to get assoc info
@@ -3412,12 +3435,6 @@ package body Trans.Chap8 is
                Error_Kind ("translate_procedure_call", Assoc);
          end case;
          Actual_Type := Get_Type (Act);
-
-         --  For individual associations, be sure the type is translated.
-         --  That's required for slices in case of array conversion.
-         if Formal /= Base_Formal then
-            Chap3.Translate_Anonymous_Subtype_Definition (Formal_Type, False);
-         end if;
 
          --  Evaluate the actual.
          Param_Type := Actual_Type;
@@ -3877,9 +3894,16 @@ package body Trans.Chap8 is
                         --  whole value.
                         Param := Translate_Individual_Association_Formal
                           (Formal, Formal_Info, Base_Param, Mode_Value);
-                        Val := Get_Varp
-                          (Assoc_Info.Call_Assoc_Value (Mode_Value),
-                           Get_Info (Formal_Type), Mode_Value);
+                        if Assoc_Info.Call_Assoc_Fat (Mode_Value) /= Null_Var
+                        then
+                           Val := Get_Var
+                             (Assoc_Info.Call_Assoc_Fat (Mode_Value),
+                              Get_Info (Formal_Type), Mode_Value);
+                        else
+                           Val := Get_Varp
+                             (Assoc_Info.Call_Assoc_Value (Mode_Value),
+                              Get_Info (Formal_Type), Mode_Value);
+                        end if;
                         --  Update.
                         Chap7.Translate_Assign
                           (Param, M2E (Val), Get_Actual (El),
@@ -4014,7 +4038,7 @@ package body Trans.Chap8 is
                   declare
                      Param_Var : Var_Type;
                   begin
-                     if Ftype_Info.Type_Mode = Type_Mode_Fat_Array then
+                     if Ftype_Info.Type_Mode in Type_Mode_Unbounded then
                         Param_Var := Assoc_Info.Call_Assoc_Fat (Mode_Value);
                      else
                         Param_Var := Assoc_Info.Call_Assoc_Value (Mode_Value);
@@ -4083,14 +4107,15 @@ package body Trans.Chap8 is
                   Param := Lp2M (Get_Var (Assoc_Info.Call_Assoc_Ref),
                                  Get_Info (Actual_Type), Mode_Value);
                end if;
-               if Out_Conv /= Null_Iir
+               if (Out_Conv /= Null_Iir or else Base_Formal /= Formal)
                  and then (Get_Kind (Actual_Type)
                              in Iir_Kinds_Composite_Type_Definition)
                then
-                  --  The result of the conversion may be unbounded.
+                  --  The result of the conversion may be unbounded, and so
+                  --  is the element of a formal.
                   Val := Chap7.Translate_Implicit_Conv
-                    (Val, Get_Type (Out_Conv), Actual_Type,
-                     Mode_Value, Out_Conv);
+                    (Val, Get_Type (Out_Expr), Actual_Type,
+                     Mode_Value, Out_Expr);
                end if;
                --  FIXME: scalar check ?
                Chap7.Translate_Assign (Param, Val, Out_Expr, Actual_Type, El);

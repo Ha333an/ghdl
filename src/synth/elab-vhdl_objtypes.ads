@@ -308,6 +308,10 @@ package Elab.Vhdl_Objtypes is
    function Create_Unbounded_Record (Parent_Typ : Type_Acc;
                                      Els : Rec_El_Array_Acc) return Type_Acc;
 
+   --  Change the meaning of W (width) and of the net offsets in T for
+   --  simulation: number of scalar elements instead of number of bits.
+   procedure Convert_Type_Width (T : Type_Acc);
+
    --  ACC_TYPE can be null for an incomplete type.
    function Create_Access_Type (Acc_Type : Type_Acc) return Type_Acc;
    procedure Complete_Access_Type (Acc_Type : Type_Acc; Des_Typ : Type_Acc);

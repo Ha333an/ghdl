@@ -1431,6 +1431,9 @@ package body Vhdl.Sem_Assocs is
                Set_Actual_Type_Definition (Assoc, Ntype);
                Finish_Individual_Assoc_Array (Assoc, Assoc, 1);
                Finish_Individual_Assoc_Array_El_Subtype (Ntype, Assoc);
+               --  The indexes are locally static.
+               Set_Type_Staticness
+                 (Ntype, Get_Type_Staticness (Get_Element_Subtype (Ntype)));
             end if;
          when Iir_Kind_Record_Type_Definition
            | Iir_Kind_Record_Subtype_Definition =>
