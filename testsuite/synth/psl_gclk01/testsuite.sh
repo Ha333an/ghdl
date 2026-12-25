@@ -7,7 +7,7 @@ GHDL_STD_FLAGS=--std=08
 check ()
 {
   elab_simulate tb_gclk01 --assert-level=error --asserts=disable-at-0
-  elab_simulate_failure -gfail=true tb_gclk01 --assert-level=error --asserts=disable-at-0
+  elab_simulate_failure tb_gclk01 -gfail=true --assert-level=error --asserts=disable-at-0
   clean
 }
 
