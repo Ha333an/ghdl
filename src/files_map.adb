@@ -827,15 +827,25 @@ package body Files_Map is
          use GNAT.SHA1;
          use Str_Table;
 
-         subtype Buffer_String is String (1 .. Buffer'Length - 2);
+         --  Handle the file by blocks, so that a large file doesn't overflow
+         --  the stack.
+         Block : String (1 .. 4096);
+         Len : Natural;
+
+         Ctxt : Context;
          Buffer_Digest : Message_Digest;
       begin
-         if Length /= 0 then
-            --  Avoid weird bounds for empty buffers.
-            Buffer_Digest := Digest
-              (Buffer_String
-                 (Buffer (Source_Ptr_Org .. Source_Ptr_Org + Length - 1)));
-         end if;
+         Len := 0;
+         for I in Source_Ptr_Org .. Source_Ptr_Org + Length - 1 loop
+            Len := Len + 1;
+            Block (Len) := Buffer (I);
+            if Len = Block'Last then
+               Update (Ctxt, Block);
+               Len := 0;
+            end if;
+         end loop;
+         Update (Ctxt, Block (1 .. Len));
+         Buffer_Digest := Digest (Ctxt);
 
          Source_Files.Table (Res).Checksum :=
            File_Checksum_Id (Create_String8);
