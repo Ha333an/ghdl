@@ -1272,6 +1272,7 @@ package body Vhdl.Parse_Psl is
                   Pkind := N_Sequence_Parameter;
                when others =>
                   Error_Msg_Parse ("parameter type expected");
+                  Pkind := N_Boolean_Parameter;
             end case;
 
             --  Formal parameters.
@@ -1300,12 +1301,22 @@ package body Vhdl.Parse_Psl is
             exit when Current_Token = Tok_Right_Paren;
             if Current_Token /= Tok_Semi_Colon then
                Error_Msg_Parse ("';' expected between formal parameters");
+
+               --  Resync.
+               while Current_Token not in Tok_Semi_Colon | Tok_Right_Paren
+                 | Tok_Is | Tok_Eof
+               loop
+                  Scan;
+               end loop;
+               exit when Current_Token /= Tok_Semi_Colon;
             end if;
 
          end loop;
 
-         --  Skip ')'.
-         Scan;
+         if Current_Token = Tok_Right_Paren then
+            --  Skip ')'.
+            Scan;
+         end if;
       end if;
 
       if Current_Token /= Tok_Is then

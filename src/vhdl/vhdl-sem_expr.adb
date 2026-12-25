@@ -4061,7 +4061,11 @@ package body Vhdl.Sem_Expr is
       Info : Array_Aggr_Info renames Infos (Dim);
 
       Is_Sub_Range : Boolean;
+
+      Prev_Nbr_Errors : Natural;
    begin
+      Prev_Nbr_Errors := Nbr_Errors;
+
       --  Analyze choices (for aggregate but not for strings).
       if Get_Kind (Aggr) = Iir_Kind_Aggregate then
          --  By default, consider the aggregate can be statically built.
@@ -4101,6 +4105,10 @@ package body Vhdl.Sem_Expr is
          end if;
       else
          Expr_Staticness := Locally;
+      end if;
+      if Nbr_Errors /= Prev_Nbr_Errors then
+         --  The choices are not correct, so the aggregate cannot be evaluated.
+         Expr_Staticness := None;
       end if;
 
       if Dim = Get_Nbr_Elements (Index_List) then

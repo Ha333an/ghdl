@@ -2097,9 +2097,11 @@ package body Vhdl.Sem_Inst is
                         --  Except in case of error!
                         Idx := Get_Index_Soft
                           (Map, (Key => Ent, Val => Null_Iir));
-                        pragma Assert (Idx /= No_Index);
-                        Ent := Get_Value (Map, Idx);
-                        Set_Named_Entity (Formal, Ent);
+                        --  Not in the map if not an interface (error).
+                        if Idx /= No_Index then
+                           Ent := Get_Value (Map, Idx);
+                           Set_Named_Entity (Formal, Ent);
+                        end if;
                      end if;
 
                      exit;

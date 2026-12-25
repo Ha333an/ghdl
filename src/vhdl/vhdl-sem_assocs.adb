@@ -2026,10 +2026,13 @@ package body Vhdl.Sem_Assocs is
          Res := Get_Type (Inter);
          if Get_Kind (Res) = Iir_Kind_Interface_Type_Definition then
             --  FIXME: recurse ?
-            return Get_Associated_Type (Res);
-         else
-            return Res;
+            Res := Get_Associated_Type (Res);
+            if Res = Null_Iir then
+               --  The type is not associated (error).
+               return Vhdl.Std_Package.Error_Type;
+            end if;
          end if;
+         return Res;
       end Get_Inter_Type;
 
       Explain : constant Boolean := Explain_Loc /= No_Location;

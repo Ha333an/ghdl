@@ -1911,7 +1911,7 @@ package body Vhdl.Sem_Types is
                Error_Msg_Sem
                  (+Resolution, "%n not allowed as resolution", +Resolution);
             when others =>
-               Error_Kind ("sem_array_constraint(resolution)", Resolution);
+               Error_Msg_Sem (+Resolution, "invalid resolution indication");
          end case;
       end if;
 

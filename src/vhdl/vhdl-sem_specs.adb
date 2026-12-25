@@ -160,9 +160,12 @@ package body Vhdl.Sem_Specs is
                   return Parent;
                when Iir_Kind_Procedure_Declaration
                  | Iir_Kind_Function_Declaration =>
+                  --  Can be null if the body has not been analyzed.
                   return Get_Subprogram_Body (Parent);
                when others =>
-                  raise Internal_Error;
+                  --  Like components: there is no declarative part, so the
+                  --  interface cannot have attributes.
+                  return Null_Iir;
             end case;
          when Iir_Kinds_Sequential_Statement =>
             --  Sequential statements can be nested.
@@ -187,6 +190,10 @@ package body Vhdl.Sem_Specs is
       Spec : Iir;
       Attr_Decl : Iir;
    begin
+      if Attr_Value_Parent = Null_Iir then
+         return Null_Iir;
+      end if;
+
       Value := Get_Attribute_Value_Chain (Attr_Value_Parent);
       while Value /= Null_Iir loop
          if Get_Designated_Entity (Value) = Ent then

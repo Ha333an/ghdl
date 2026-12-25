@@ -26,6 +26,7 @@ with Errorout; use Errorout;
 with Vhdl.Chars;
 with Vhdl.Errors; use Vhdl.Errors;
 with Vhdl.Utils; use Vhdl.Utils;
+with Vhdl.Nodes_Meta;
 with Vhdl.Std_Package; use Vhdl.Std_Package;
 with Vhdl.Ieee.Std_Logic_1164;
 
@@ -1107,7 +1108,13 @@ package body Vhdl.Evaluation is
       Res_Mt := Eval_Static_Predefined_Function_Call
         (null, Left_Mt, Right_Mt, Res_Typ, Orig);
 
-      Res := Convert_Memtyp_To_Node (Res_Mt, Get_Base_Type (Res_Type), Orig);
+      if Res_Mt = Null_Memtyp then
+         --  An error has been reported.
+         Res := Build_Overflow (Orig, Res_Type);
+      else
+         Res := Convert_Memtyp_To_Node
+           (Res_Mt, Get_Base_Type (Res_Type), Orig);
+      end if;
       Release_Expr_Pool (Marker);
 
       return Res;
@@ -3535,6 +3542,10 @@ package body Vhdl.Evaluation is
                   raise Internal_Error;
             end case;
             Assoc := Get_Chain (Assoc);
+            if Assoc = Null_Iir then
+               --  The choices are not correct, an error has been reported.
+               return Build_Overflow (Expr);
+            end if;
          end loop;
          Aggr := Get_Associated_Expr (Assoc_Expr);
       end loop;
@@ -4700,7 +4711,13 @@ package body Vhdl.Evaluation is
                return -1;
             end if;
             return L + R;
+         when Iir_Kind_Error =>
+            return -1;
          when others =>
+            if not Vhdl.Nodes_Meta.Has_Type (Get_Kind (Expr)) then
+               --  Not an expression (error).
+               return -1;
+            end if;
             return Get_Static_Vector_Length (Get_Type (Expr));
       end case;
    end Get_Static_Expr_Length;
