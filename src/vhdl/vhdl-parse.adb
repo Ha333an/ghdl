@@ -561,6 +561,8 @@ package body Vhdl.Parse is
          when Iir_Kind_Protected_Type_Declaration =>
             Error_Msg_Parse
               (Prefix & Common & "in protected type declaration");
+         when Iir_Kind_Vunit_Declaration =>
+            Error_Msg_Parse (Prefix & Common & "in vunit declaration");
 
          -- Shared variables
          when Iir_Kind_Function_Body =>
@@ -6153,7 +6155,8 @@ package body Vhdl.Parse is
                   | Iir_Kind_Generate_Statement_Body
                   | Iir_Kind_Package_Declaration
                   | Iir_Kind_Package_Body
-                  | Iir_Kind_Protected_Type_Declaration =>
+                  | Iir_Kind_Protected_Type_Declaration
+                  | Iir_Kind_Vunit_Declaration =>
                   Error_Variable_Location (Get_Kind (Package_Parent));
                when Iir_Kind_Function_Body
                  | Iir_Kind_Procedure_Body

@@ -1743,7 +1743,9 @@ package body Vhdl.Sem_Names is
             Error_Msg_Sem
               (+Actual, "%n cannot be a type conversion operand", +Actual);
             return Conv;
-         when Iir_Kind_Range_Expression =>
+         when Iir_Kind_Range_Expression
+           | Iir_Kind_Subtype_Definition
+           | Iir_Kinds_Subtype_Definition =>
             --  Try to nicely handle expression like NAME (A to B).
             Error_Msg_Sem
               (+Actual, "subtype indication not allowed in an expression");
@@ -2726,7 +2728,11 @@ package body Vhdl.Sem_Names is
             null;
 
          when others =>
-            Error_Kind ("sem_selected_name(2)", Prefix);
+            --  Like the label of a statement.
+            if not Soft then
+               Error_Msg_Sem
+                 (+Prefix_Loc, "%n cannot be selected by name", +Prefix);
+            end if;
       end case;
       if Res = Null_Iir then
          Res := Error_Mark;
@@ -3363,7 +3369,9 @@ package body Vhdl.Sem_Names is
             Res := Prefix;
 
          when others =>
-            Error_Kind ("sem_parenthesis_name", Prefix);
+            --  Like some attributes.
+            Error_Msg_Sem (+Name, "%n cannot be indexed or sliced", +Prefix);
+            Res := Null_Iir;
       end case;
 
       if Res = Null_Iir then

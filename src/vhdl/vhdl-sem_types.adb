@@ -1089,23 +1089,28 @@ package body Vhdl.Sem_Types is
    is
       Index_List : constant Iir_Flist :=
         Get_Index_Subtype_Definition_List (Def);
+      Index_Mark : Iir;
       Index_Type : Iir;
    begin
       for I in Flist_First .. Flist_Last (Index_List) loop
-         Index_Type := Get_Nth_Element (Index_List, I);
+         Index_Mark := Get_Nth_Element (Index_List, I);
 
-         Index_Type := Sem_Type_Mark (Index_Type);
-         Set_Nth_Element (Index_List, I, Index_Type);
+         Index_Mark := Sem_Type_Mark (Index_Mark);
+         Set_Nth_Element (Index_List, I, Index_Mark);
 
-         Index_Type := Get_Type (Index_Type);
+         Index_Type := Get_Type (Index_Mark);
          if Index_Type = Null_Node then
             null;
          elsif Get_Kind (Index_Type) not in Iir_Kinds_Discrete_Type_Definition
          then
-            Error_Msg_Sem
-              (+Index_Type,
-               "an index type of an array must be a discrete type");
-            --  FIXME: disp type Index_Type ?
+            if not Is_Error (Index_Type) then
+               Error_Msg_Sem
+                 (+Index_Mark,
+                  "an index type of an array must be a discrete type");
+            end if;
+            --  Use a discrete type to avoid cascaded errors.
+            Set_Type
+              (Index_Mark, Std_Package.Natural_Subtype_Definition);
          end if;
       end loop;
 
@@ -2367,6 +2372,16 @@ package body Vhdl.Sem_Types is
                      Sub_Type : Iir;
                      Res : Iir;
                   begin
+                     if Get_Kind (Base_Type)
+                       not in Iir_Kinds_Array_Type_Definition
+                     then
+                        if not Is_Error (Base_Type) then
+                           Error_Msg_Sem
+                             (+Def, "designated type of %n is not an array",
+                              +Type_Mark);
+                        end if;
+                        return Copy_Subtype_Indication (Type_Mark);
+                     end if;
                      Sub_Type := Sem_Array_Constraint
                        (Def, Base_Type, Null_Iir);
                      Res := Create_Iir (Iir_Kind_Access_Subtype_Definition);

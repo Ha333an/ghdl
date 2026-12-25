@@ -289,6 +289,10 @@ package body Vhdl.Evaluation is
          when Iir_Kind_Overflow_Literal =>
             Res := Create_Iir (Iir_Kind_Overflow_Literal);
 
+         when Iir_Kind_Error =>
+            --  Already reported.
+            return Build_Overflow (Origin);
+
          when others =>
             Error_Kind ("build_constant", Val);
       end case;

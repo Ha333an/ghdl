@@ -1534,7 +1534,7 @@ package body Vhdl.Sem_Specs is
                if Is_Error (Conf) then
                   return Null_Iir;
                elsif Get_Kind (Conf) /= Iir_Kind_Configuration_Declaration then
-                  Error_Class_Match (Conf, "configuration");
+                  Error_Class_Match (Conf_Name, "configuration");
                   return Null_Iir;
                end if;
 

@@ -388,7 +388,9 @@ package body Vhdl.Sem_Expr is
       case Get_Kind (Expr) is
          when Iir_Kind_Type_Declaration
            | Iir_Kind_Subtype_Declaration
+           | Iir_Kind_Subtype_Definition
            | Iir_Kinds_Subtype_Definition
+           | Iir_Kind_Range_Expression
            | Iir_Kind_Interface_Type_Declaration
            | Iir_Kind_Design_Unit
            | Iir_Kind_Architecture_Body
@@ -5463,6 +5465,10 @@ package body Vhdl.Sem_Expr is
             when Iir_Kind_Parenthesis_Name
               | Iir_Kind_Error =>
                return;
+            when Iir_Kind_Type_Declaration
+              | Iir_Kind_Subtype_Declaration =>
+               --  Not an expression, already reported.
+               return;
             when others =>
                Error_Kind ("check_read", Obj);
          end case;
@@ -5919,6 +5925,12 @@ package body Vhdl.Sem_Expr is
             Set_Type (Expr, Expr);
             return Expr;
 
+         when Iir_Kind_Subtype_Definition =>
+            --  Like NAME (SUBTYPE range A to B).
+            Error_Msg_Sem
+              (+Expr, "subtype indication not allowed in an expression");
+            return Null_Iir;
+
          when others =>
             Error_Kind ("sem_expression_ov", Expr);
             return Null_Iir;
@@ -6171,10 +6183,20 @@ package body Vhdl.Sem_Expr is
      (Expr : Iir; Atype : Iir; Constrained : Boolean := False)
      return Iir
    is
-      Expr_Type : constant Iir := Get_Type (Expr);
       Atype_Defined : constant Boolean := Is_Defined_Type (Atype);
-      Expr_Type_Defined : constant Boolean := Is_Defined_Type (Expr_Type);
+      Expr_Type : Iir;
+      Expr_Type_Defined : Boolean;
    begin
+      if Get_Kind (Expr) = Iir_Kind_Subtype_Definition then
+         --  Like NAME (SUBTYPE range A to B).
+         Error_Msg_Sem
+           (+Expr, "subtype indication not allowed in an expression");
+         return Null_Iir;
+      end if;
+
+      Expr_Type := Get_Type (Expr);
+      Expr_Type_Defined := Is_Defined_Type (Expr_Type);
+
       if Expr_Type /= Null_Iir then
          --  EXPR is at least partially analyzed.
          if Expr_Type_Defined or else not Atype_Defined then

@@ -869,6 +869,7 @@ package body Vhdl.Sem_Psl is
               | Iir_Kind_Type_Conversion
               | Iir_Kind_Qualified_Expression
               | Iir_Kind_Indexed_Name
+              | Iir_Kind_Slice_Name
               | Iir_Kind_Selected_Element
               | Iir_Kinds_Expression_Attribute =>
                Expr := Name;

@@ -1370,6 +1370,10 @@ package body Vhdl.Sem_Inst is
                   Actual_Subprg := Get_Named_Entity (Get_Actual (Assoc));
                end if;
                Actual_Subprg := Strip_Associated_Subprogram (Actual_Subprg);
+               if Actual_Subprg = Null_Iir then
+                  --  In case of error.
+                  return;
+               end if;
                Set_Instance_On_Interface_Subprogram
                  (Orig_Inter, Actual_Subprg);
                --  Also set the associated subprogram to the interface
@@ -1396,7 +1400,12 @@ package body Vhdl.Sem_Inst is
             when Iir_Kind_Simple_Name
               | Iir_Kind_Operator_Symbol
               | Iir_Kind_Reference_Name =>
-               Res := Get_Instance (Get_Named_Entity (Formal));
+               Res := Get_Named_Entity (Formal);
+               if Res = Null_Iir then
+                  --  In case of error.
+                  return Null_Iir;
+               end if;
+               Res := Get_Instance (Res);
                Set_Named_Entity (Formal, Res);
                return Res;
             when Iir_Kind_Slice_Name

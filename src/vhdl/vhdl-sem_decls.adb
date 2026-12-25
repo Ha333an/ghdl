@@ -1824,7 +1824,8 @@ package body Vhdl.Sem_Decls is
               (+Alias,
                "aliased name must not be a multi-dimensional array type");
          end if;
-         if Get_Type_Staticness (N_Type) = Locally
+         if Get_Kind (Name_Type) in Iir_Kinds_Array_Type_Definition
+           and then Get_Type_Staticness (N_Type) = Locally
            and then Get_Type_Staticness (Name_Type) = Locally
            and then Eval_Discrete_Type_Length
            (Get_Nth_Element (Get_Index_Subtype_List (N_Type), 0))
