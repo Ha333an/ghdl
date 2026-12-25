@@ -21,6 +21,7 @@ with Errorout; use Errorout;
 with File_Comments; use File_Comments;
 
 with Vhdl.Nodes_Utils; use Vhdl.Nodes_Utils;
+with Vhdl.Nodes_Meta;
 with Vhdl.Tokens; use Vhdl.Tokens;
 with Vhdl.Scanner; use Vhdl.Scanner;
 with Vhdl.Utils; use Vhdl.Utils;
@@ -11198,7 +11199,7 @@ package body Vhdl.Parse is
       procedure Label_Not_Allowed is
       begin
          if Label /= Null_Identifier then
-            Error_Msg_Parse ("'postponed' not allowed here");
+            Error_Msg_Parse ("label is not allowed here");
             Label := Null_Identifier;
          end if;
       end Label_Not_Allowed;
@@ -11385,11 +11386,19 @@ package body Vhdl.Parse is
             Set_Location (Stmt, Loc);
             Set_Parent (Stmt, Parent);
             if Label /= Null_Identifier then
-               Set_Label (Stmt, Label);
+               if Vhdl.Nodes_Meta.Has_Label (Get_Kind (Stmt)) then
+                  Set_Label (Stmt, Label);
+               else
+                  Error_Msg_Parse ("label is not allowed here");
+               end if;
             end if;
             Set_Parent (Stmt, Parent);
             if Postponed then
-               Set_Postponed_Flag (Stmt, True);
+               if Vhdl.Nodes_Meta.Has_Postponed_Flag (Get_Kind (Stmt)) then
+                  Set_Postponed_Flag (Stmt, True);
+               else
+                  Error_Msg_Parse ("'postponed' is not allowed here");
+               end if;
             end if;
 
             --  The comments up to the ';' are for the statement.

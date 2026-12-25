@@ -1394,7 +1394,10 @@ package body Vhdl.Utils is
             return Get_Type (Ind);
          when Iir_Kind_Interface_Type_Definition =>
             return Ind;
-         when Iir_Kind_Error =>
+         when Iir_Kind_File_Type_Definition
+           | Iir_Kind_Protected_Type_Declaration
+           | Iir_Kind_Error =>
+            --  In case of error.
             return Ind;
          when others =>
             Error_Kind ("get_type_of_subtype_indication", Ind);

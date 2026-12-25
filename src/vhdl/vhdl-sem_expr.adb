@@ -6238,7 +6238,10 @@ package body Vhdl.Sem_Expr is
                   if Atype in Iir_Wildcard_Types then
                      --  Analyze without known type.
                      Res := Sem_Expression_Ov (Expr, Null_Iir);
-                     if Res = Null_Iir or else Is_Error (Res) then
+                     if Res = Null_Iir
+                       or else Is_Error (Res)
+                       or else Get_Type (Res) = Null_Iir
+                     then
                         Set_Type (Expr, Error_Type);
                         return Expr;
                      end if;

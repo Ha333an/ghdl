@@ -2813,6 +2813,10 @@ package body Synth.Vhdl_Oper is
       end if;
       Operand := Synth_Subtype_Conversion
         (Syn_Inst, Operand, Oper_Typ, False, Expr);
+      if Operand = No_Valtyp then
+         --  Error: value out of range.
+         return No_Valtyp;
+      end if;
       Strip_Const (Operand);
 
       if Is_Static_Val (Operand.Val) then
@@ -2865,6 +2869,10 @@ package body Synth.Vhdl_Oper is
       end if;
       Right := Synth_Subtype_Conversion
         (Syn_Inst, Right, Right_Typ, False, Expr);
+      if Left = No_Valtyp or else Right = No_Valtyp then
+         --  Error: value out of range.
+         return No_Valtyp;
+      end if;
 
       if Is_Static_Val (Left.Val) and Is_Static_Val (Right.Val) then
          Srec := Eval_Static_Predefined_Function_Call

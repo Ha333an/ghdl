@@ -1388,6 +1388,13 @@ package body Vhdl.Evaluation is
             | Iir_Predefined_TF_Reduction_Not =>
             return Eval_Ieee_Operation (Orig, Imp, Operand, Null_Iir);
 
+         when Iir_Predefined_Bit_Rising_Edge
+           | Iir_Predefined_Bit_Falling_Edge
+           | Iir_Predefined_Boolean_Rising_Edge
+           | Iir_Predefined_Boolean_Falling_Edge =>
+            --  The operand is not a signal, an error has been reported.
+            return Build_Overflow (Orig);
+
          when others =>
             Error_Internal (Orig, "eval_monadic_operator: " &
                             Iir_Predefined_Functions'Image (Func));

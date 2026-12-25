@@ -1275,7 +1275,10 @@ package body Vhdl.Sem_Names is
             --  LRM93 14.1
             --  Parameter: An expression of any integer type.
             Param_Type := Get_Type (Param);
-            if Is_Overload_List (Param_Type) then
+            if Param_Type = Null_Iir then
+               --  Error.
+               Parameter := Null_Iir;
+            elsif Is_Overload_List (Param_Type) then
                Parameter := Sem_Expression
                  (Param, Universal_Integer_Type_Definition);
             else
@@ -1379,6 +1382,9 @@ package body Vhdl.Sem_Names is
               (+Param, "parameter of signal attribute must be static");
          end if;
          Set_Parameter (Attr, Param);
+      else
+         --  Avoid a cascaded error: the attribute has a parameter.
+         Set_Parameter (Attr, Parameter);
       end if;
    end Finish_Sem_Signal_Attribute_Signal;
 
