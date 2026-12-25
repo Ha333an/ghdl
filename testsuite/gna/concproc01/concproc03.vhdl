@@ -1,0 +1,5 @@
+entity concproc03 is end; architecture x of concproc03 is signal t, u : integer := 0; signal r : bit; type rt is record a, b : integer; end record; shared variable s : integer := 3; shared variable v : rt := (1, 2);
+ procedure p1 (variable p, q : inout integer; signal i : in integer; signal o : out integer; w : boolean) is variable k : integer; begin k := p; if w then wait for 1 ns; end if; p := k + i; q := q + 1; o <= p; end;
+ procedure p2 (variable p : out rt; variable z : in integer) is begin wait until r = '1'; p := (z, z + 1); end;
+begin c1 : p1 (s, v.b, t, u, false); g : for i in 1 to 2 generate signal o : integer; shared variable l : integer := 10 * i; begin c2 : p1 (p => l, q => v.a, i => t, o => o, w => true); c3 : p2 (p.a => l, p.b => v.b, z => l); end generate;
+ process begin wait for 2 ns; t <= 5; wait for 2 ns; t <= 6; wait for 2 ns; r <= '1'; wait for 2 ns; assert s = 14 and u = 14 and v.a = 4 and v.b = 11 and <<signal g(1).o : integer>> = 21 and <<signal g(2).o : integer>> = 31 and <<variable g(2).l : integer>> = 20 severity failure; wait; end process; end;

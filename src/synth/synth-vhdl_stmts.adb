@@ -5494,7 +5494,10 @@ package body Synth.Vhdl_Stmts is
             Areapools.Release (Areapools.Empty_Marker, Wireval_Pool);
          when Iir_Kind_Concurrent_Procedure_Call_Statement =>
             Push_Phi;
-            Synth_Procedure_Call (Syn_Inst, Stmt);
+            --  Use an instance (for the equivalent process), which holds the
+            --  info for the parameters to be copied back.
+            Synth_Procedure_Call
+              (Make_Process_Instance (Syn_Inst, Stmt), Stmt);
             Pop_And_Merge_Phi (Ctxt, Get_Location (Stmt));
             Areapools.Release (Areapools.Empty_Marker, Wireval_Pool);
          when Iir_Kinds_Process_Statement =>

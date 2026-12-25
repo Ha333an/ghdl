@@ -529,6 +529,7 @@ package body Elab.Vhdl_Expr is
                --  The implicit block for the component.
                null;
             when Iir_Kinds_Process_Statement
+              | Iir_Kind_Concurrent_Procedure_Call_Statement
               | Iir_Kind_Function_Body
               | Iir_Kind_Procedure_Body =>
                null;

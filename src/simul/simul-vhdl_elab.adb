@@ -1453,7 +1453,14 @@ package body Simul.Vhdl_Elab is
             Gather_Process_Drivers (Proc_Inst, Proc, I);
             pragma Assert (Is_Expr_Pool_Empty);
             Gather_Process_Sensitivity (Proc_Inst, Proc, I);
-
+         elsif Get_Kind (Proc) = Iir_Kind_Concurrent_Procedure_Call_Statement
+         then
+            --  Create the instance of the equivalent process, which holds
+            --  the info for the parameters to be copied back.
+            Proc_Inst := Make_Elab_Instance (Processes_Table.Table (I).Inst,
+                                             Proc, Proc, Null_Node);
+            Processes_Table.Table (I).Inst := Proc_Inst;
+            Set_Instance_Const (Proc_Inst, True);
          end if;
       end loop;
       Instance_Pool := null;
