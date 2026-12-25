@@ -507,9 +507,33 @@ package body Synth.Vhdl_Aggr is
       return Res;
    end Valtyp_Array_To_Valtyp;
 
-   function Synth_Aggregate_Array (Syn_Inst : Synth_Instance_Acc;
-                                   Aggr : Node;
-                                   Aggr_Typ : Type_Acc) return Valtyp
+   --  Return False if the number of elements of TYP is too large.  This is
+   --  mostly the result of an incorrect bound.
+   function Has_Valid_Length (Typ : Type_Acc) return Boolean
+   is
+      Len : Uns64;
+      T : Type_Acc;
+   begin
+      if Typ.Kind = Type_Vector then
+         return Uns64 (Typ.Abound.Len) <= Uns64 (Iir_Index32'Last);
+      end if;
+
+      Len := 1;
+      T := Typ;
+      loop
+         Len := Len * Uns64 (T.Abound.Len);
+         if Len > Uns64 (Iir_Index32'Last) then
+            return False;
+         end if;
+         exit when T.Alast;
+         T := T.Arr_El;
+      end loop;
+      return True;
+   end Has_Valid_Length;
+
+   function Synth_Aggregate_Array_1 (Syn_Inst : Synth_Instance_Acc;
+                                     Aggr : Node;
+                                     Aggr_Typ : Type_Acc) return Valtyp
    is
       Ctxt : constant Context_Acc := Get_Build (Syn_Inst);
       Strides : constant Stride_Array := Fill_Stride (Aggr_Typ);
@@ -559,6 +583,17 @@ package body Synth.Vhdl_Aggr is
       Free_Valtyp_Array (Tab_Res);
 
       return Res;
+   end Synth_Aggregate_Array_1;
+
+   function Synth_Aggregate_Array (Syn_Inst : Synth_Instance_Acc;
+                                   Aggr : Node;
+                                   Aggr_Typ : Type_Acc) return Valtyp is
+   begin
+      if not Has_Valid_Length (Aggr_Typ) then
+         Error_Msg_Synth (Syn_Inst, Aggr, "too many elements in aggregate");
+         return No_Valtyp;
+      end if;
+      return Synth_Aggregate_Array_1 (Syn_Inst, Aggr, Aggr_Typ);
    end Synth_Aggregate_Array;
 
    function Synth_Aggregate_Array_Concat (Syn_Inst : Synth_Instance_Acc;

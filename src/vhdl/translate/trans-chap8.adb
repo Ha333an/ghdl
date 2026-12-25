@@ -14,6 +14,7 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <gnu.org/licenses>.
 
+with Errorout;
 with Simple_IO;
 with Std_Names;
 with Vhdl.Sem_Inst;
@@ -3526,7 +3527,12 @@ package body Trans.Chap8 is
             if Dynamic_Individual_Assoc /= Null_Iir then
                --  With dynamic bounds.
                --  FIXME: only records are supported.
-               pragma Assert (Get_Kind (Formal) = Iir_Kind_Selected_Element);
+               if Get_Kind (Formal) /= Iir_Kind_Selected_Element then
+                  Error_Msg_Elab
+                    (Assoc, "individual association of a formal whose bounds "
+                       & "depend on the actuals is not supported");
+                  raise Errorout.Compilation_Error;
+               end if;
 
                --  Save the actual.
                Saved_Val (Pos) := E2M (Val, Ftype_Info, Mode_Value);

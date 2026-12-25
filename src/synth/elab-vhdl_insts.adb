@@ -1151,6 +1151,11 @@ package body Elab.Vhdl_Insts is
       end loop;
    end Elab_Recurse_Instantiations;
 
+   --  Number of nested instances being elaborated, to detect infinite
+   --  recursions.
+   Max_Instance_Depth : constant Natural := 1000;
+   Instance_Depth : Natural := 0;
+
    procedure Elab_Instance_Body (Syn_Inst : Synth_Instance_Acc)
    is
       Arch : constant Node := Get_Source_Scope (Syn_Inst);
@@ -1164,6 +1169,13 @@ package body Elab.Vhdl_Insts is
       end if;
 
       pragma Assert (Is_Expr_Pool_Empty);
+
+      if Instance_Depth >= Max_Instance_Depth then
+         Error_Msg_Elab
+           (Syn_Inst, Arch, "too many nested instances of %n", +Arch);
+         raise Elaboration_Error;
+      end if;
+      Instance_Depth := Instance_Depth + 1;
 
       --  Configurations are not instantiated so they apply to the original
       --  architecture.
@@ -1218,6 +1230,8 @@ package body Elab.Vhdl_Insts is
          Elab_Verification_Units (Syn_Inst, Arch);
          pragma Assert (Areapools.Is_Empty (Expr_Pool));
       end if;
+
+      Instance_Depth := Instance_Depth - 1;
    end Elab_Instance_Body;
 
    --  Return True if ENTITY has to be duplicated for each instance.

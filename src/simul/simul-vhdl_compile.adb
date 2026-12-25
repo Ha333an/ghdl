@@ -24,6 +24,7 @@ with Tables;
 with Libraries;
 
 with Vhdl.Nodes; use Vhdl.Nodes;
+with Errorout;
 with Vhdl.Errors; use Vhdl.Errors;
 with Vhdl.Utils; use Vhdl.Utils;
 with Vhdl.Configuration;
@@ -2374,7 +2375,8 @@ package body Simul.Vhdl_Compile is
       Ortho_Jit.Link (Err);
 
       if Err then
-         raise Program_Error;
+         --  The error has been displayed (undefined foreign subprogram).
+         raise Errorout.Compilation_Error;
       end if;
 
       --  From ghdlrun:
