@@ -149,8 +149,6 @@ package body Trans.Chap2 is
       --  overload number if any.
       Push_Subprg_Identifier (Spec, Mark);
 
-      --  Translate generic constants (for subprogram instantiations)
-      Chap4.Translate_Generic_Chain (Spec);
       if Get_Kind (Spec) in Iir_Kinds_Subprogram_Instantiation_Declaration then
          --  Translate anonymous subtypes associated to interface types.
          declare
@@ -168,6 +166,10 @@ package body Trans.Chap2 is
             end loop;
          end;
       end if;
+
+      --  Translate generic constants (for subprogram instantiations).
+      --  They can use the interface types.
+      Chap4.Translate_Generic_Chain (Spec);
 
       --  Translate interface types.
       Inter := Get_Interface_Declaration_Chain (Spec);
