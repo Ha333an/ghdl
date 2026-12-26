@@ -4932,6 +4932,14 @@ package body Vhdl.Sem_Expr is
       then
          Set_Expr_Staticness (Expr, Get_Expr_Staticness (Res));
          Set_Type (Expr, Get_Type (Res));
+      elsif Get_Kind (N_Type) in Iir_Kinds_Array_Type_Definition
+        and then not Get_Index_Constraint_Flag (N_Type)
+        and then Get_Type_Staticness (Get_Element_Subtype (N_Type)) >= Globally
+        and then Get_Expr_Staticness (Res) >= Globally
+      then
+         --  Likewise, but not locally static.  The bounds are those of the
+         --  operand, so the value is known during elaboration.
+         Set_Expr_Staticness (Expr, Globally);
       end if;
 
       --  When possible, use the type of the expression as the type of the
