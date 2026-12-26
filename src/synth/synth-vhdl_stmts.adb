@@ -3017,6 +3017,7 @@ package body Synth.Vhdl_Stmts is
             Ret_Init => No_Net,
             Ret_Value => No_Valtyp,
             Ret_Typ => null,
+            Ret_Adjusted => False,
             Nbr_Ret => 0);
 
       C.W_En := Alloc_Wire (Wire_Variable, (Imp, Bit_Type));
@@ -3129,6 +3130,7 @@ package body Synth.Vhdl_Stmts is
             S_En => True,
             Ret_Value => No_Valtyp,
             Ret_Typ => null,
+            Ret_Adjusted => False,
             Nbr_Ret => 0);
 
       if Is_Func then
@@ -3994,6 +3996,25 @@ package body Synth.Vhdl_Stmts is
       C.Cur_Loop := Lc.Prev_Loop;
    end Synth_Static_While_Loop_Statement;
 
+   --  The bounds of the result of a function cannot depend on a run-time
+   --  condition in a netlist: the bounds of the first returned value are used.
+   --  Warn if the direction of another value (of type VAL_TYP) is different, as
+   --  the result of the synthesis may differ from the simulation.
+   procedure Check_Return_Direction
+     (Val_Typ : Type_Acc; Ret_Typ : Type_Acc; Stmt : Node) is
+   begin
+      if Val_Typ.Kind not in Type_Vector | Type_Array
+        or else Ret_Typ.Kind not in Type_Vector | Type_Array
+        or else Val_Typ.Abound.Dir = Ret_Typ.Abound.Dir
+        or else Val_Typ.Abound.Len <= 1
+      then
+         return;
+      end if;
+      Warning_Msg_Synth
+        (+Stmt, "the direction of the returned value is not the same as the"
+           & " direction of the previous one, which is used for the result");
+   end Check_Return_Direction;
+
    procedure Synth_Return_Statement (C : in out Seq_Context; Stmt : Node)
    is
       Cond : constant Node := Get_Condition (Stmt);
@@ -4038,6 +4059,9 @@ package body Synth.Vhdl_Stmts is
          --  Return in function.
          Val := Synth_Expression_With_Type (C.Inst, Expr, C.Ret_Typ);
          if Val /= No_Valtyp then
+            if Is_Dyn and then C.Ret_Adjusted then
+               Check_Return_Direction (Val.Typ, C.Ret_Typ, Stmt);
+            end if;
             Val := Synth_Subtype_Conversion
               (C.Inst, Val, C.Ret_Typ, True, Stmt);
          end if;
@@ -4057,6 +4081,7 @@ package body Synth.Vhdl_Stmts is
                   --  So adjust it. All the returned values must have the
                   --  same length.
                   C.Ret_Typ := Unshare (Val.Typ, Instance_Pool);
+                  C.Ret_Adjusted := True;
                   if Is_Dyn then
                      Set_Width (Get_Wire_Gate (C.W_Val), C.Ret_Typ.W);
                      Set_Width (C.Ret_Init, C.Ret_Typ.W);
@@ -4558,6 +4583,7 @@ package body Synth.Vhdl_Stmts is
             S_En => True,
             Ret_Value => No_Valtyp,
             Ret_Typ => null,
+            Ret_Adjusted => False,
             Nbr_Ret => 0);
       Set_Instance_Const (C.Inst, True);
 
@@ -4671,6 +4697,7 @@ package body Synth.Vhdl_Stmts is
             Ret_Init => No_Net,
             Ret_Value => No_Valtyp,
             Ret_Typ => null,
+            Ret_Adjusted => False,
             Nbr_Ret => 0);
 
       Mark (M, Proc_Pool);

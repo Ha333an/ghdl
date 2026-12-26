@@ -312,6 +312,10 @@ private
 
       Ret_Value : Valtyp;
       Ret_Typ : Type_Acc;
+
+      --  True if the return type is unconstrained and RET_TYP was set to the
+      --  type of the first returned value.
+      Ret_Adjusted : Boolean;
       Nbr_Ret : Int32;
 
       case Mode is
