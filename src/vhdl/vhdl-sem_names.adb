@@ -32,6 +32,7 @@ with Vhdl.Sem_Stmts; use Vhdl.Sem_Stmts;
 with Vhdl.Sem_Decls; use Vhdl.Sem_Decls;
 with Vhdl.Sem_Assocs; use Vhdl.Sem_Assocs;
 with Vhdl.Sem_Specs;
+with Vhdl.Sem_Inst;
 with Vhdl.Sem_Types;
 with Vhdl.Sem_Psl;
 with Vhdl.Xrefs; use Vhdl.Xrefs;
@@ -360,6 +361,44 @@ package body Vhdl.Sem_Names is
       Free_Iir (Name);
    end Free_Parenthesis_Name;
 
+   --  If DECL is a formal generic subprogram of a package instance, return
+   --  the subprogram it denotes: the types of the parameters of DECL may be
+   --  formal generic types of the package.  Otherwise return DECL.
+   function Get_Generic_Subprogram_Actual (Decl : Iir) return Iir
+   is
+      function Has_Default (Subprg : Iir) return Boolean
+      is
+         Inter : Iir;
+      begin
+         Inter := Get_Interface_Declaration_Chain (Subprg);
+         while Inter /= Null_Iir loop
+            if Get_Default_Value (Inter) /= Null_Iir then
+               return True;
+            end if;
+            Inter := Get_Chain (Inter);
+         end loop;
+         return False;
+      end Has_Default;
+
+      Res : Iir;
+   begin
+      if Get_Kind (Decl) not in Iir_Kinds_Interface_Subprogram_Declaration
+      then
+         return Decl;
+      end if;
+      Res := Sem_Inst.Strip_Associated_Subprogram (Decl);
+      if Res = Decl
+        or else Get_Kind (Res) not in Iir_Kinds_Subprogram_Declaration
+      then
+         return Decl;
+      end if;
+      --  The default values are those of the formal.
+      if Has_Default (Decl) or else Has_Default (Res) then
+         return Decl;
+      end if;
+      return Res;
+   end Get_Generic_Subprogram_Actual;
+
    --  Find all named declaration whose identifier is ID in DECL_LIST and
    --  return it.
    --  The result can be NULL (if no such declaration exist),
@@ -390,7 +429,7 @@ package body Vhdl.Sem_Names is
                --  Consider only visible declarations (case of an implicit
                --  declaration that is overridden by explicit one).
                if Get_Identifier (Decl) = Id and Get_Visible_Flag (Decl) then
-                  Add_Result (Res, Decl);
+                  Add_Result (Res, Get_Generic_Subprogram_Actual (Decl));
                end if;
          end case;
       end Handle_Decl;

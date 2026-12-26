@@ -912,9 +912,6 @@ package body Vhdl.Sem_Inst is
       return First;
    end Instantiate_Generic_Chain;
 
-   --  If SUBPRG is an interface subprogram which is already associated (like
-   --  a generic of an instantiated component), return the associated
-   --  subprogram.  Otherwise return SUBPRG.
    function Strip_Associated_Subprogram (Subprg : Iir) return Iir
    is
       Res : Iir;

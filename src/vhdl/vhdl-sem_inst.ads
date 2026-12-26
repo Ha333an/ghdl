@@ -21,6 +21,11 @@ package Vhdl.Sem_Inst is
    --  If N is not an instance, this function returns Null_Iir.
    function Get_Origin (N : Iir) return Iir;
 
+   --  If SUBPRG is an interface subprogram which is already associated (like
+   --  a generic of an instantiated component), return the associated
+   --  subprogram.  Otherwise return SUBPRG.
+   function Strip_Associated_Subprogram (Subprg : Iir) return Iir;
+
    --  Create declaration chain and generic declarations for INTER from PKG,
    --  so the the parent of INTER can be analyzed and references to PKG
    --  points to an instance.
