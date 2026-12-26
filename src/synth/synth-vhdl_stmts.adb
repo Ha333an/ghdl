@@ -4866,7 +4866,6 @@ package body Synth.Vhdl_Stmts is
       D_Arr : Net_Array_Acc;
       N : Net;
       Res : Net;
-      Active : NFA_State;
    begin
       D_Arr := new Net_Array'(0 .. Nbr_States - 1 => No_Net);
 
@@ -4926,17 +4925,12 @@ package body Synth.Vhdl_Stmts is
          S := Get_Next_State (S);
       end loop;
 
-      --  Maybe there is no edge to the first state (common for restrict).
-      Force_Nfa_State_Net (Ctxt, D_Arr, 0);
-
-      --  Maybe there is no edge to the final state.
-      Force_Nfa_State_Net (Ctxt, D_Arr, Nbr_States - 1);
-
-      --  Maybe there is no edge for the active state (useless property)
-      Active := Get_Active_State (NFA);
-      if Active /= No_State then
-         Force_Nfa_State_Net (Ctxt, D_Arr, Get_State_Label (Active));
-      end if;
+      --  Maybe there is no edge to a state: common for the first state (of a
+      --  restrict), but also possible for the final state, the active state
+      --  (useless property) or any state after a sequence that never matches.
+      for K in D_Arr'Range loop
+         Force_Nfa_State_Net (Ctxt, D_Arr, K);
+      end loop;
 
       Res := Build2_Concat (Ctxt, D_Arr.all, +Loc);
       Free_Net_Array (D_Arr);
