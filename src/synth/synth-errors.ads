@@ -54,6 +54,18 @@ package Synth.Errors is
    procedure Warning_Msg_Synth (Loc : Location_Type;
                                 Msg : String;
                                 Args : Earg_Arr := No_Eargs);
+
+   --  Warning for an assertion of a predefined subprogram from the IEEE
+   --  library.
+   procedure Warning_Msg_Ieee (Loc : Location_Type; Msg : String);
+
+   --  Set by the simulation: return True if the failed assertions are
+   --  disabled (at the current time).  IS_IEEE is true for the assertions of
+   --  the IEEE library.
+   type Assert_Disabled_Hook is access
+     function (Is_Ieee : Boolean) return Boolean;
+   Hook_Assert_Disabled : Assert_Disabled_Hook := null;
+
    procedure Info_Msg_Synth (Loc : Location_Type;
                              Msg : String;
                              Args : Earg_Arr := No_Eargs);

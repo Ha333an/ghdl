@@ -4303,6 +4303,29 @@ package body Synth.Vhdl_Stmts is
       Execute_Failed_Assertion (Inst, Stmt);
    end Execute_Report_Statement;
 
+   function Is_Within_Ieee_Library (Stmt : Node) return Boolean
+   is
+      N : Node;
+      Parent : Node;
+      Lib : Node;
+   begin
+      N := Stmt;
+      while Get_Kind (N) /= Iir_Kind_Design_Unit loop
+         Parent := Get_Parent (N);
+         if Parent = Null_Node then
+            --  An instantiated unit is not in a design unit, use the original
+            --  one.
+            Parent := Vhdl.Sem_Inst.Get_Origin (N);
+            if Parent = Null_Node then
+               return False;
+            end if;
+         end if;
+         N := Parent;
+      end loop;
+      Lib := Get_Library (Get_Design_File (N));
+      return Get_Identifier (Lib) = Std_Names.Name_Ieee;
+   end Is_Within_Ieee_Library;
+
    procedure Execute_Assertion_Statement (Inst : Synth_Instance_Acc;
                                           Stmt : Node)
    is
@@ -4322,6 +4345,11 @@ package body Synth.Vhdl_Stmts is
       C := Read_Discrete (Cond) = 1;
       Release_Expr_Pool (Marker);
       if C then
+         return;
+      end if;
+      if Hook_Assert_Disabled /= null
+        and then Hook_Assert_Disabled (Is_Within_Ieee_Library (Stmt))
+      then
          return;
       end if;
       Execute_Failed_Assertion (Inst, Stmt);

@@ -661,7 +661,7 @@ package body Synth.Vhdl_Eval is
       if (not Is_Neg and (B /= 0 or D /= 0))
         or else (Is_Neg and (B /= -1 or D /= 1))
       then
-         Warning_Msg_Synth (+Loc, "NUMERIC_STD.TO_SIGNED: vector truncated");
+         Warning_Msg_Ieee (+Loc, "NUMERIC_STD.TO_SIGNED: vector truncated");
       end if;
       return Res;
    end Eval_Signed_To_Log_Vector;
@@ -689,7 +689,7 @@ package body Synth.Vhdl_Eval is
       if (not Is_Neg and (B /= 0 or D /= 0))
         or else (Is_Neg and (B /= -1 or D /= 1))
       then
-         Warning_Msg_Synth (+Loc, "NUMERIC_BIT.TO_SIGNED: vector truncated");
+         Warning_Msg_Ieee (+Loc, "NUMERIC_BIT.TO_SIGNED: vector truncated");
       end if;
       return Res;
    end Eval_Signed_To_Bit_Vector;
@@ -712,7 +712,7 @@ package body Synth.Vhdl_Eval is
          B := Shift_Right (B, 1);
       end loop;
       if B /= 0 then
-         Warning_Msg_Synth (+Loc, "NUMERIC_STD.TO_UNSIGNED: vector truncated");
+         Warning_Msg_Ieee (+Loc, "NUMERIC_STD.TO_UNSIGNED: vector truncated");
       end if;
       return Res;
    end Eval_Unsigned_To_Log_Vector;
@@ -769,7 +769,7 @@ package body Synth.Vhdl_Eval is
             when '1' =>
                Res := Res * 2 + 1;
             when 'X' =>
-               Warning_Msg_Synth (+Loc, "metavalue detected, returning 0");
+               Warning_Msg_Ieee (+Loc, "metavalue detected, returning 0");
                Res := 0;
                exit;
          end case;
@@ -795,7 +795,7 @@ package body Synth.Vhdl_Eval is
       E : Std_Ulogic;
    begin
       if Len = 0 then
-         Warning_Msg_Synth
+         Warning_Msg_Ieee
            (+Loc, "numeric_std.to_integer: null detected, returning 0");
          return 0;
       end if;
@@ -807,7 +807,7 @@ package body Synth.Vhdl_Eval is
          when '1' =>
             Res := not 0;
          when 'X' =>
-            Warning_Msg_Synth (+Loc, "metavalue detected, returning 0");
+            Warning_Msg_Ieee (+Loc, "metavalue detected, returning 0");
             return 0;
       end case;
       for I in 2 .. Len loop
@@ -818,7 +818,7 @@ package body Synth.Vhdl_Eval is
             when '1' =>
                Res := Res * 2 + 1;
             when 'X' =>
-               Warning_Msg_Synth (+Loc, "metavalue detected, returning 0");
+               Warning_Msg_Ieee (+Loc, "metavalue detected, returning 0");
                return 0;
          end case;
       end loop;
@@ -832,7 +832,7 @@ package body Synth.Vhdl_Eval is
       E : Bit;
    begin
       if Len = 0 then
-         Warning_Msg_Synth
+         Warning_Msg_Ieee
            (+Loc, "numeric_bit.to_integer: null detected, returning 0");
          return 0;
       end if;
@@ -861,7 +861,7 @@ package body Synth.Vhdl_Eval is
          when '1' =>
             return 1;
          when 'X' =>
-            Warning_Msg_Synth (+Loc, "metavalue detected, returning 0");
+            Warning_Msg_Ieee (+Loc, "metavalue detected, returning 0");
             return 0;
       end case;
    end Eval_Log_To_Integer;

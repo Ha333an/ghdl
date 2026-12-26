@@ -89,7 +89,7 @@ package body Synth.Ieee.Std_Logic_Arith is
 
    procedure Warn_X (Loc : Location_Type) is
    begin
-      Warning_Msg_Synth
+      Warning_Msg_Ieee
         (Loc,
          "There is an 'U'|'X'|'W'|'Z'|'-' in an arithmetic operand, "
            & "the result will be 'X'(es).");

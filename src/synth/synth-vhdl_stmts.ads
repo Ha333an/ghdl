@@ -141,6 +141,9 @@ package Synth.Vhdl_Stmts is
 
    procedure Execute_Report_Statement (Inst : Synth_Instance_Acc;
                                        Stmt : Node);
+   --  Return True if STMT is in a unit of the IEEE library.
+   function Is_Within_Ieee_Library (Stmt : Node) return Boolean;
+
    procedure Execute_Failed_Assertion (Syn_Inst : Synth_Instance_Acc;
                                        Stmt : Node);
 

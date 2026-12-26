@@ -86,6 +86,14 @@ package body Synth.Errors is
       Report_Msg (Msgid_Warning, Errorout.Elaboration, +Loc, Msg, Args);
    end Warning_Msg_Synth;
 
+   procedure Warning_Msg_Ieee (Loc : Location_Type; Msg : String) is
+   begin
+      if Hook_Assert_Disabled /= null and then Hook_Assert_Disabled (True) then
+         return;
+      end if;
+      Warning_Msg_Synth (Loc, Msg);
+   end Warning_Msg_Ieee;
+
    procedure Info_Msg_Synth (Loc : Location_Type;
                              Msg : String;
                              Args : Earg_Arr := No_Eargs) is

@@ -79,7 +79,7 @@ package body Synth.Ieee.Numeric_Bit is
 
    procedure Warn_Compare_Null (Loc : Location_Type) is
    begin
-      Warning_Msg_Synth (Loc, "null argument detected, returning false");
+      Warning_Msg_Ieee (Loc, "null argument detected, returning false");
    end Warn_Compare_Null;
 
    function Compare_Uns_Uns (Left, Right : Memtyp;

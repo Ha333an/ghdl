@@ -43,6 +43,7 @@ with Elab.Debugger;
 with Elab.Vhdl_Types;
 with Elab.Vhdl_Debug;
 
+with Synth.Errors;
 with Synth.Vhdl_Stmts; use Synth.Vhdl_Stmts;
 with Synth.Vhdl_Expr;
 with Synth.Vhdl_Oper;
@@ -1446,26 +1447,38 @@ package body Simul.Vhdl_Simul is
       Report_E;
    end Assertion_Report_Msg;
 
-   procedure Execute_Assertion_Statement (Inst : Synth_Instance_Acc;
-                                          Stmt : Node)
+   --  Return True if a failed assertion must be ignored, according to
+   --  --asserts= or --ieee-asserts= (when IS_IEEE is True).
+   function Is_Assert_Disabled (Is_Ieee : Boolean) return Boolean
    is
       use Grt.Options;
+      Policy : Assert_Handling;
+   begin
+      if Is_Ieee then
+         Policy := Ieee_Asserts;
+      else
+         Policy := Asserts_Policy;
+      end if;
+      case Policy is
+         when Enable_Asserts =>
+            return False;
+         when Disable_Asserts =>
+            return True;
+         when Disable_Asserts_At_Time_0 =>
+            return Current_Time = 0;
+      end case;
+   end Is_Assert_Disabled;
+
+   procedure Execute_Assertion_Statement (Inst : Synth_Instance_Acc;
+                                          Stmt : Node) is
    begin
       if Execute_Condition (Inst, Get_Assertion_Condition (Stmt)) then
          return;
       end if;
 
-      --  TODO: ieee asserts vs user asserts.
-      case Asserts_Policy is
-         when Enable_Asserts =>
-            null;
-         when Disable_Asserts =>
-            return;
-         when Disable_Asserts_At_Time_0 =>
-            if Current_Time = 0 then
-               return;
-            end if;
-      end case;
+      if Is_Assert_Disabled (Is_Within_Ieee_Library (Stmt)) then
+         return;
+      end if;
 
       Execute_Failed_Assertion (Inst, Stmt);
    end Execute_Assertion_Statement;
@@ -5214,6 +5227,7 @@ package body Simul.Vhdl_Simul is
         Hook_Create_Value_For_Signal_Individual_Assocs'Access;
 
       Assertion_Report_Handler := Assertion_Report_Msg'Access;
+      Synth.Errors.Hook_Assert_Disabled := Is_Assert_Disabled'Access;
 
       -- if Flag_Interractive then
       --    Debug (Reason_Elab);

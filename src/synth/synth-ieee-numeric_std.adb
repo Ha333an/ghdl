@@ -53,12 +53,12 @@ package body Synth.Ieee.Numeric_Std is
 
    procedure Warn_Compare_Null (Loc : Location_Type) is
    begin
-      Warning_Msg_Synth (Loc, "null argument detected, returning false");
+      Warning_Msg_Ieee (Loc, "null argument detected, returning false");
    end Warn_Compare_Null;
 
    procedure Warn_Compare_Meta (Loc : Location_Type) is
    begin
-      Warning_Msg_Synth (Loc, "metavalue detected, returning false");
+      Warning_Msg_Ieee (Loc, "metavalue detected, returning false");
    end Warn_Compare_Meta;
 
    function Compare_Uns_Uns (Left, Right : Memtyp;
@@ -355,7 +355,7 @@ package body Synth.Ieee.Numeric_Std is
             Rb := Sl_To_X01 (Read_Std_Logic (R.Mem, Rlen - I));
          end if;
          if Lb = 'X' or Rb = 'X' then
-            Warning_Msg_Synth
+            Warning_Msg_Ieee
               (+Loc, "NUMERIC_STD.""+"": non logical value detected");
             Fill (Res, 'X');
             exit;
@@ -419,7 +419,7 @@ package body Synth.Ieee.Numeric_Std is
          Lb := Sl_To_X01 (Read_Std_Logic (L.Mem, Len - I));
          Rb := Uns_To_01 (V and 1);
          if Lb = 'X' then
-            Warning_Msg_Synth
+            Warning_Msg_Ieee
               (+Loc, "NUMERIC_STD.""+"": non logical value detected");
             Fill (Res, 'X');
             exit;
@@ -490,7 +490,7 @@ package body Synth.Ieee.Numeric_Std is
          end if;
          Rb := Not_Table (Rb);
          if Lb = 'X' or Rb = 'X' then
-            Warning_Msg_Synth
+            Warning_Msg_Ieee
               (+Loc, "NUMERIC_STD.""-"": non logical value detected");
             Fill (Res, 'X');
             exit;
@@ -532,7 +532,7 @@ package body Synth.Ieee.Numeric_Std is
          Lb := Sl_To_X01 (Read_Std_Logic (L.Mem, Len - I));
          Rb := Uns_To_01 (V and 1);
          if Lb = 'X' then
-            Warning_Msg_Synth
+            Warning_Msg_Ieee
               (+Loc, "NUMERIC_STD.""+"": non logical value detected");
             Fill (Res, 'X');
             exit;
@@ -583,7 +583,7 @@ package body Synth.Ieee.Numeric_Std is
          Lb := Uns_To_01 (V and 1);
          Rb := Sl_To_X01 (Read_Std_Logic (R.Mem, Len - I));
          if Rb = 'X' then
-            Warning_Msg_Synth
+            Warning_Msg_Ieee
               (+Loc, "NUMERIC_STD.""+"": non logical value detected");
             Fill (Res, 'X');
             exit;
@@ -628,7 +628,7 @@ package body Synth.Ieee.Numeric_Std is
       Res := Create_Memory (Res.Typ);
 
       if Has_0x (L) = 'X' or else Has_0x (R) = 'X' then
-         Warning_Msg_Synth
+         Warning_Msg_Ieee
            (+Loc, "NUMERIC_STD.""*"": non logical value detected");
          Fill (Res, 'X');
          return Res;
@@ -719,7 +719,7 @@ package body Synth.Ieee.Numeric_Std is
       Res := Create_Memory (Res.Typ);
 
       if Has_0x (L) = 'X' or else Has_0x (R) = 'X' then
-         Warning_Msg_Synth
+         Warning_Msg_Ieee
            (+Loc, "NUMERIC_STD.""*"": non logical value detected");
          Fill (Res, 'X');
          return Res;
@@ -841,7 +841,7 @@ package body Synth.Ieee.Numeric_Std is
       end if;
 
       if Has_0x (V) = 'X' then
-         Warning_Msg_Synth
+         Warning_Msg_Ieee
            (+Loc, "NUMERIC_STD.""-"": non logical value detected");
          Fill (Res, 'X');
       else
@@ -1092,7 +1092,7 @@ package body Synth.Ieee.Numeric_Std is
 
       R0 := Has_0x (R);
       if Has_0x (L) = 'X' or R0 = 'X' then
-         Warning_Msg_Synth
+         Warning_Msg_Ieee
            (+Loc, "NUMERIC_STD.""/"": non logical value detected");
          Fill (Quot, 'X');
          return Quot;
@@ -1155,7 +1155,7 @@ package body Synth.Ieee.Numeric_Std is
 
       R0 := Has_0x (R);
       if Has_0x (L) = 'X' or R0 = 'X' then
-         Warning_Msg_Synth
+         Warning_Msg_Ieee
            (+Loc, "NUMERIC_STD.""/"": non logical value detected");
          Fill (Quot, 'X');
          return Quot;
@@ -1237,7 +1237,7 @@ package body Synth.Ieee.Numeric_Std is
 
       R0 := Has_0x (R);
       if Has_0x (L) = 'X' or R0 = 'X' then
-         Warning_Msg_Synth
+         Warning_Msg_Ieee
            (+Loc, "NUMERIC_STD.""rem"": non logical value detected");
          Fill (Rema, 'X');
          return Rema;
@@ -1300,7 +1300,7 @@ package body Synth.Ieee.Numeric_Std is
 
       R0 := Has_0x (R);
       if Has_0x (L) = 'X' or R0 = 'X' then
-         Warning_Msg_Synth
+         Warning_Msg_Ieee
            (+Loc, "NUMERIC_STD.""rem"": non logical value detected");
          Fill (Rema, 'X');
          return Rema;
@@ -1385,7 +1385,7 @@ package body Synth.Ieee.Numeric_Std is
 
       R0 := Has_0x (R);
       if Has_0x (L) = 'X' or R0 = 'X' then
-         Warning_Msg_Synth
+         Warning_Msg_Ieee
            (+Loc, "NUMERIC_STD.""mod"": non logical value detected");
          Fill (Rema, 'X');
          return Rema;
@@ -1549,7 +1549,7 @@ package body Synth.Ieee.Numeric_Std is
          return False;
       end if;
       if Llen /= Rlen then
-         Warning_Msg_Synth
+         Warning_Msg_Ieee
            (+Loc, "NUMERIC_STD.STD_MATCH: length mismatch, returning FALSE");
          return False;
       end if;
@@ -1643,7 +1643,7 @@ package body Synth.Ieee.Numeric_Std is
          L := Has_Xd (Left);
          R := Has_Xd (Right);
          if L = '-' or R = '-' then
-            Warning_Msg_Synth (+Loc, "'-' found in compare string");
+            Warning_Msg_Ieee (+Loc, "'-' found in compare string");
             Res := 'X';
          elsif L = 'X' or R = 'X' then
             Res := 'X';
@@ -1676,7 +1676,7 @@ package body Synth.Ieee.Numeric_Std is
       else
          L := Has_Xd (Left);
          if L = '-' then
-            Warning_Msg_Synth (+Loc, "'-' found in compare string");
+            Warning_Msg_Ieee (+Loc, "'-' found in compare string");
             Res := 'X';
          elsif L = 'X' then
             Res := 'X';
