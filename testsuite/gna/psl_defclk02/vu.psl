@@ -1,0 +1,8 @@
+vunit vu1 (psl_defclk02 (rtl)) {
+  a1 : assert always c -> next b;
+}
+
+vunit vu2 (psl_defclk02 (rtl)) {
+  default clock is falling_edge (clk2);
+  a2 : assert always a -> next b;
+}

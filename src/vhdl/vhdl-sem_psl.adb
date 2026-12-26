@@ -1446,6 +1446,20 @@ package body Vhdl.Sem_Psl is
       end if;
    end Sem_Hierarchical_Name;
 
+   --  If there is a default clock in CHAIN, set it as the current one.
+   procedure Set_Default_Clock_From_Chain (Chain : Iir)
+   is
+      El : Iir;
+   begin
+      El := Chain;
+      while El /= Null_Iir loop
+         if Get_Kind (El) = Iir_Kind_Psl_Default_Clock then
+            Current_Psl_Default_Clock := El;
+         end if;
+         El := Get_Chain (El);
+      end loop;
+   end Set_Default_Clock_From_Chain;
+
    procedure Sem_Psl_Verification_Unit (Unit : Iir)
    is
       use Vhdl.Sem_Decls;
@@ -1496,6 +1510,19 @@ package body Vhdl.Sem_Psl is
          if Arch /= Null_Iir then
             Sem_Scopes.Open_Scope_Extension;
             Sem_Scopes.Extend_Scope_Of_Block_Declarations (Arch);
+         end if;
+      end if;
+
+      --  The default clock of the design applies to the vunit, unless the
+      --  vunit has its own one.
+      if Entity /= Null_Iir then
+         Set_Default_Clock_From_Chain (Get_Declaration_Chain (Entity));
+         Set_Default_Clock_From_Chain
+           (Get_Concurrent_Statement_Chain (Entity));
+         if Arch /= Null_Iir then
+            Set_Default_Clock_From_Chain (Get_Declaration_Chain (Arch));
+            Set_Default_Clock_From_Chain
+              (Get_Concurrent_Statement_Chain (Arch));
          end if;
       end if;
 
