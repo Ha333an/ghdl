@@ -881,10 +881,14 @@ package body Trans.Chap3 is
                Open_Temp;
                T := Stabilize (Target);
                while El /= Null_Iir loop
-                  El_Type := Get_Type (El);
-                  Elab_Composite_Subtype_Size
-                    (El_Type,
-                     Record_Layout_To_Element_Layout (T, El));
+                  --  There is no layout for the elements that are constrained
+                  --  by the base type (only their resolution is new).
+                  if Get_Info (El).Field_Bound /= O_Fnode_Null then
+                     El_Type := Get_Type (El);
+                     Elab_Composite_Subtype_Size
+                       (El_Type,
+                        Record_Layout_To_Element_Layout (T, El));
+                  end if;
                   El := Get_Chain (El);
                end loop;
                Close_Temp;
@@ -1492,7 +1496,14 @@ package body Trans.Chap3 is
                Pop_Identifier_Prefix (Mark);
 
                El_Tinfo := Get_Info (El_Type);
-               if Is_Composite (El_Tinfo) then
+               if not Is_Unbounded_Type (Get_Info (Get_Type (B_El))) then
+                  --  The element was already constrained, only its resolution
+                  --  can be different.  So use the same representation.
+                  if Is_Composite (El_Tinfo) then
+                     El_Tinfo.all := Get_Info (Get_Type (B_El)).all;
+                     El_Tinfo.Type_Rti := O_Dnode_Null;
+                  end if;
+               elsif Is_Composite (El_Tinfo) then
                   pragma Assert (El_Tinfo.S.Composite_Layout = Null_Var);
                   El_Tinfo.S.Subtype_Owner := Info;
                   El_Tinfo.S.Owner_Field := El_Info;

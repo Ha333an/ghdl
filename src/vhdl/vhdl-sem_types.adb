@@ -2036,38 +2036,47 @@ package body Vhdl.Sem_Types is
       El : Iir;
       Tm_El : Iir;
       El_Type : Iir;
-      Res_List : Iir_Flist;
+      Res_Chain : Iir;
+      Res_El : Iir;
       Cons_Chain : Iir;
    begin
-      case Get_Kind (Def) is
-         when Iir_Kind_Subtype_Definition =>
-            if Get_Range_Constraint (Def) /= Null_Iir then
+      if Def = Null_Iir then
+         --  Only a resolution indication (for an element).
+         pragma Assert (Resolution /= Null_Iir);
+         Res := Create_Iir (Iir_Kind_Record_Subtype_Definition);
+         Location_Copy (Res, Resolution);
+         Cons_Chain := Null_Iir;
+      else
+         case Get_Kind (Def) is
+            when Iir_Kind_Subtype_Definition =>
+               if Get_Range_Constraint (Def) /= Null_Iir then
+                  Error_Msg_Sem
+                    (+Def, "range constraints cannot be applied to a record");
+                  return Create_Error_Type (Def);
+               end if;
+
+               --  Just an alias, without new constraints.
+               Res := Create_Iir (Iir_Kind_Record_Subtype_Definition);
+               Location_Copy (Res, Def);
+               Set_Subtype_Type_Mark (Res, Get_Subtype_Type_Mark (Def));
+               Free_Iir (Def);
+               Set_Signal_Type_Flag (Res, Get_Signal_Type_Flag (Type_Mark));
+               Set_Constraint_State (Res, Get_Constraint_State (Type_Mark));
+               Cons_Chain := Null_Iir;
+
+            when Iir_Kind_Record_Subtype_Definition =>
+               Cons_Chain := Get_Owned_Elements_Chain (Def);
+               Res := Def;
+
+            when Iir_Kind_Array_Subtype_Definition =>
                Error_Msg_Sem
-                 (+Def, "range constraints cannot be applied to a record");
+                 (+Def, "index constraints cannot be applied to a record");
                return Create_Error_Type (Def);
-            end if;
 
-            --  Just an alias, without new constraints.
-            Res := Create_Iir (Iir_Kind_Record_Subtype_Definition);
-            Location_Copy (Res, Def);
-            Set_Subtype_Type_Mark (Res, Get_Subtype_Type_Mark (Def));
-            Free_Iir (Def);
-            Set_Signal_Type_Flag (Res, Get_Signal_Type_Flag (Type_Mark));
-            Set_Constraint_State (Res, Get_Constraint_State (Type_Mark));
-            Cons_Chain := Null_Iir;
-
-         when Iir_Kind_Record_Subtype_Definition =>
-            Cons_Chain := Get_Owned_Elements_Chain (Def);
-            Res := Def;
-
-         when Iir_Kind_Array_Subtype_Definition =>
-            Error_Msg_Sem
-              (+Def, "index constraints cannot be applied to a record");
-            return Create_Error_Type (Def);
-
-         when others =>
-            Error_Kind ("sem_record_constraint", Def);
-      end case;
+            when others =>
+               Error_Kind ("sem_record_constraint", Def);
+         end case;
+      end if;
 
       --  Record elements are already owned.
       Set_Is_Ref (Res, True);
@@ -2080,17 +2089,24 @@ package body Vhdl.Sem_Types is
       end if;
 
       --  Handle resolution.
-      Res_List := Null_Iir_Flist;
+      Res_Chain := Null_Iir;
       if Resolution /= Null_Iir then
          case Get_Kind (Resolution) is
             when Iir_Kinds_Denoting_Name =>
                null;
-            when Iir_Kind_Record_Subtype_Definition =>
-               Res_List := Get_Elements_Declaration_List (Resolution);
-            when Iir_Kind_Array_Subtype_Definition =>
+            when Iir_Kind_Record_Resolution =>
+               Res_Chain := Get_Record_Element_Resolution_Chain (Resolution);
+               --  The resolution indications are applied to the subtypes of
+               --  the elements.
+               if Get_Kind (Type_Mark) /= Iir_Kind_Record_Subtype_Definition
+               then
+                  Set_Resolution_Indication (Res, Null_Iir);
+               end if;
+            when Iir_Kind_Array_Element_Resolution =>
                Error_Msg_Sem
                  (+Resolution,
-                  "resolution indication must be an array element resolution");
+                  "array element resolution not allowed for record subtype");
+               Set_Resolution_Indication (Res, Null_Iir);
             when Iir_Kind_Attribute_Name =>
                Error_Msg_Sem
                  (+Resolution, "%n not allowed as resolution", +Resolution);
@@ -2100,7 +2116,7 @@ package body Vhdl.Sem_Types is
       end if;
 
       Tm_El_List := Get_Elements_Declaration_List (Type_Mark);
-      if Cons_Chain /= Null_Iir or Res_List /= Null_Iir_Flist then
+      if Cons_Chain /= Null_Iir or Res_Chain /= Null_Iir then
          --  Constraints (either range or resolution) have been added.
          declare
             Nbr_Els : constant Natural := Get_Nbr_Elements (Tm_El_List);
@@ -2111,6 +2127,7 @@ package body Vhdl.Sem_Types is
             Constraint : Iir_Constraint;
             Composite_Found : Boolean;
             Staticness : Iir_Staticness;
+            Resolved : Boolean;
          begin
             --  Fill ELS with record constraints.
             Set_Owned_Elements_Chain (Res, Cons_Chain);
@@ -2140,29 +2157,28 @@ package body Vhdl.Sem_Types is
             end loop;
 
             --  Fill Res_Els (handle resolution constraints).
-            if Res_List /= Null_Iir_Flist then
-               for I in Flist_First .. Flist_Last (Res_List) loop
-                  El := Get_Nth_Element (Res_List, I);
-                  Tm_El :=
-                    Find_Name_In_Flist (Tm_El_List, Get_Identifier (El));
-                  if Tm_El = Null_Iir then
-                     Error_Msg_Sem (+El, "%n has no %n", (+Type_Mark, +El));
+            Res_El := Res_Chain;
+            while Res_El /= Null_Iir loop
+               Tm_El := Find_Name_In_Flist
+                 (Tm_El_List, Get_Identifier (Res_El));
+               if Tm_El = Null_Iir then
+                  Error_Msg_Sem (+Res_El, "%n has no element %i",
+                                 (+Type_Mark, +Res_El));
+               else
+                  Pos := Natural (Get_Element_Position (Tm_El));
+                  if Res_Els (Pos) /= Null_Iir then
+                     Error_Msg_Sem
+                       (+Res_El, "%n was already resolved", +Tm_El);
                   else
-                     Pos := Natural (Get_Element_Position (Tm_El));
-                     if Res_Els (Pos) /= Null_Iir then
-                        Report_Start_Group;
-                        Error_Msg_Sem (+El, "%n was already resolved", +El);
-                        Error_Msg_Sem
-                          (+Els (Pos), " (location of previous constrained)");
-                        Report_End_Group;
-                     else
-                        Res_Els (Pos) := Tm_El;
-                     end if;
+                     --  The indication will be owned by the subtype of the
+                     --  element.
+                     Res_Els (Pos) := Get_Resolution_Indication (Res_El);
+                     Set_Resolution_Indication (Res_El, Null_Iir);
                   end if;
-                  --Free_Iir (El);
-               end loop;
-               Destroy_Iir_Flist (Res_List);
-            end if;
+                  Xref_Ref (Res_El, Tm_El);
+               end if;
+               Res_El := Get_Chain (Res_El);
+            end loop;
 
             --  Build elements list.
             El_List := Create_Iir_Flist (Nbr_Els);
@@ -2170,6 +2186,7 @@ package body Vhdl.Sem_Types is
             Constraint := Fully_Constrained;
             Composite_Found := False;
             Staticness := Locally;
+            Resolved := True;
             for I in Els'Range loop
                Tm_El := Get_Nth_Element (Tm_El_List, I);
                if Els (I) = Null_Iir and Res_Els (I) = Null_Iir then
@@ -2182,6 +2199,7 @@ package body Vhdl.Sem_Types is
                      --  Only a resolution constraint.
                      El := Create_Iir (Iir_Kind_Record_Element_Constraint);
                      Location_Copy (El, Tm_El);
+                     Set_Identifier (El, Get_Identifier (Tm_El));
                      Set_Parent (El, Res);
                      El_Type := Null_Iir;
                      Append_Owned_Element_Constraint (Res, El);
@@ -2209,9 +2227,13 @@ package body Vhdl.Sem_Types is
                Set_Nth_Element (El_List, I, El);
                Update_Record_Constraint (Constraint, Composite_Found, El_Type);
                Staticness := Min (Staticness, Get_Type_Staticness (El_Type));
+               Resolved := Resolved and Get_Resolved_Flag (El_Type);
             end loop;
             Set_Constraint_State (Res, Constraint);
             Set_Type_Staticness (Res, Staticness);
+            if Res_Chain /= Null_Iir and then Resolved then
+               Set_Resolved_Flag (Res, True);
+            end if;
          end;
       else
          Copy_Record_Elements_Declaration_List (Res, Type_Mark);

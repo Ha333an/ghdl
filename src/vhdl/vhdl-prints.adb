@@ -437,6 +437,21 @@ package body Vhdl.Prints is
       Close_Hbox (Ctxt);
    end Disp_Use_Clause;
 
+   --  Return True if L and R are the same resolution function (or are both
+   --  null).
+   function Is_Same_Resolution (L, R : Iir) return Boolean is
+   begin
+      if L = R then
+         return True;
+      end if;
+      if L = Null_Iir or else R = Null_Iir then
+         return False;
+      end if;
+      return Get_Kind (L) in Iir_Kinds_Denoting_Name
+        and then Get_Kind (R) in Iir_Kinds_Denoting_Name
+        and then Get_Named_Entity (L) = Get_Named_Entity (R);
+   end Is_Same_Resolution;
+
    -- Disp the resolution function (if any) of type definition DEF.
    procedure Disp_Resolution_Indication
      (Ctxt : in out Ctxt_Class; Subtype_Def: Iir)
@@ -459,10 +474,153 @@ package body Vhdl.Prints is
                   end if;
                   Disp_Token (Ctxt, Tok_Right_Paren);
                end;
+            when Iir_Kind_Record_Resolution =>
+               --  Only before the analysis.
+               declare
+                  El : Iir;
+               begin
+                  Disp_Token (Ctxt, Tok_Left_Paren);
+                  El := Get_Record_Element_Resolution_Chain (Ind);
+                  while El /= Null_Iir loop
+                     Disp_Identifier (Ctxt, El);
+                     Inner (Get_Resolution_Indication (El));
+                     El := Get_Chain (El);
+                     if El /= Null_Iir then
+                        Disp_Token (Ctxt, Tok_Comma);
+                     end if;
+                  end loop;
+                  Disp_Token (Ctxt, Tok_Right_Paren);
+               end;
             when others =>
                Error_Kind ("disp_resolution_indication", Ind);
          end case;
       end Inner;
+
+      --  Return the resolution indication of element EL, or Null_Iir if it is
+      --  the one of the element of the type mark.
+      function Get_Element_Resolution (El : Iir) return Iir
+      is
+         El_Type : constant Iir := Get_Type (El);
+         Parent : Iir;
+      begin
+         if El_Type = Null_Iir
+           or else Get_Kind (El_Type) not in Iir_Kinds_Subtype_Definition
+           or else Get_Kind (El_Type) = Iir_Kind_Access_Subtype_Definition
+         then
+            return Null_Iir;
+         end if;
+         Parent := Get_Parent_Type (El_Type);
+         if Parent /= Null_Iir
+           and then Get_Kind (Parent) in Iir_Kinds_Subtype_Definition
+           and then Is_Same_Resolution
+             (Get_Resolution_Indication (El_Type),
+              Get_Resolution_Indication (Parent))
+         then
+            return Null_Iir;
+         end if;
+         return Get_Resolution_Indication (El_Type);
+      end Get_Element_Resolution;
+
+      --  Return True if DEF is a record subtype with resolution indications
+      --  for its elements.
+      function Has_Record_Resolution (Def : Iir) return Boolean
+      is
+         El : Iir;
+      begin
+         --  There is no type before the analysis.
+         if Def = Null_Iir
+           or else Get_Kind (Def) /= Iir_Kind_Record_Subtype_Definition
+         then
+            return False;
+         end if;
+         El := Get_Owned_Elements_Chain (Def);
+         while El /= Null_Iir loop
+            if Get_Element_Resolution (El) /= Null_Iir
+              or else Has_Record_Resolution (Get_Type (El))
+            then
+               return True;
+            end if;
+            El := Get_Chain (El);
+         end loop;
+         return False;
+      end Has_Record_Resolution;
+
+      --  Return the location of the first resolution indication for element
+      --  EL, or No_Location if there is none.
+      function Get_Resolution_Location (El : Iir) return Location_Type
+      is
+         Ind : constant Iir := Get_Element_Resolution (El);
+         Res : Location_Type;
+         Loc : Location_Type;
+         Sub_El : Iir;
+      begin
+         if Ind /= Null_Iir then
+            return Get_Location (Ind);
+         end if;
+         Res := No_Location;
+         if Has_Record_Resolution (Get_Type (El)) then
+            Sub_El := Get_Owned_Elements_Chain (Get_Type (El));
+            while Sub_El /= Null_Iir loop
+               Loc := Get_Resolution_Location (Sub_El);
+               if Loc /= No_Location
+                 and then (Res = No_Location or else Loc < Res)
+               then
+                  Res := Loc;
+               end if;
+               Sub_El := Get_Chain (Sub_El);
+            end loop;
+         end if;
+         return Res;
+      end Get_Resolution_Location;
+
+      --  Display the resolution indications of the elements of a record
+      --  subtype.  They are set on the subtypes of the elements.
+      --  The elements are not in the order of the sources, so use the
+      --  locations.
+      procedure Disp_Record_Resolution (Def : Iir)
+      is
+         Last_Loc : Location_Type := No_Location;
+         Next_Loc : Location_Type;
+         Loc : Location_Type;
+         Next_El : Iir;
+         El : Iir;
+         Ind : Iir;
+      begin
+         loop
+            --  Find the next element.
+            Next_El := Null_Iir;
+            Next_Loc := No_Location;
+            El := Get_Owned_Elements_Chain (Def);
+            while El /= Null_Iir loop
+               Loc := Get_Resolution_Location (El);
+               if Loc > Last_Loc
+                 and then (Next_El = Null_Iir or else Loc < Next_Loc)
+               then
+                  Next_El := El;
+                  Next_Loc := Loc;
+               end if;
+               El := Get_Chain (El);
+            end loop;
+            exit when Next_El = Null_Iir;
+
+            if Last_Loc = No_Location then
+               Disp_Token (Ctxt, Tok_Left_Paren);
+            else
+               Disp_Token (Ctxt, Tok_Comma);
+            end if;
+            Disp_Name_Of (Ctxt, Next_El);
+            Ind := Get_Element_Resolution (Next_El);
+            if Ind /= Null_Iir then
+               Inner (Ind);
+            else
+               Disp_Record_Resolution (Get_Type (Next_El));
+            end if;
+            Last_Loc := Next_Loc;
+         end loop;
+         if Last_Loc /= No_Location then
+            Disp_Token (Ctxt, Tok_Right_Paren);
+         end if;
+      end Disp_Record_Resolution;
 
       Ind : Iir;
    begin
@@ -470,6 +628,12 @@ package body Vhdl.Prints is
          when Iir_Kind_Access_Subtype_Definition =>
             --  No resolution indication on access subtype.
             return;
+         when Iir_Kind_Record_Subtype_Definition =>
+            Ind := Get_Resolution_Indication (Subtype_Def);
+            if Ind = Null_Iir then
+               Disp_Record_Resolution (Subtype_Def);
+               return;
+            end if;
          when others =>
             Ind := Get_Resolution_Indication (Subtype_Def);
             if Ind = Null_Iir then
@@ -550,6 +714,30 @@ package body Vhdl.Prints is
       end if;
    end Disp_Array_Element_Constraint;
 
+   --  Return False if DEF, the subtype of a record element, has no constraint
+   --  to display (when it was created only for a resolution indication).
+   function Has_Element_Constraint (Def : Iir) return Boolean
+   is
+      El : Iir;
+   begin
+      case Get_Kind (Def) is
+         when Iir_Kind_Array_Subtype_Definition =>
+            return Get_Has_Array_Constraint_Flag (Def)
+              or else Get_Has_Element_Constraint_Flag (Def);
+         when Iir_Kind_Record_Subtype_Definition =>
+            El := Get_Owned_Elements_Chain (Def);
+            while El /= Null_Iir loop
+               if Has_Element_Constraint (Get_Subtype_Indication (El)) then
+                  return True;
+               end if;
+               El := Get_Chain (El);
+            end loop;
+            return False;
+         when others =>
+            return False;
+      end case;
+   end Has_Element_Constraint;
+
    procedure Disp_Record_Element_Constraint
      (Ctxt : in out Ctxt_Class; Def : Iir)
    is
@@ -558,7 +746,9 @@ package body Vhdl.Prints is
    begin
       El := Get_Owned_Elements_Chain (Def);
       while El /= Null_Iir loop
-         if Get_Kind (El) = Iir_Kind_Record_Element_Constraint then
+         if Get_Kind (El) = Iir_Kind_Record_Element_Constraint
+           and then Has_Element_Constraint (Get_Subtype_Indication (El))
+         then
             if Has_El then
                Disp_Token (Ctxt, Tok_Comma);
             else
