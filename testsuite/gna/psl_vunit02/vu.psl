@@ -1,0 +1,4 @@
+vunit vu (psl_vunit02 (behav)) {
+  default clock is tick'event and tick = '1';
+  check : assert always mango = '0';
+}

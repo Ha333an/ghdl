@@ -263,6 +263,12 @@ package body Translation is
          when Iir_Kind_Context_Declaration =>
             New_Debug_Comment_Decl ("context " & Image_Identifier (Lib_Unit));
             null;
+         when Iir_Kinds_Verification_Unit =>
+            --  The items of a verification unit are translated with the block
+            --  it is bound to, but only when the whole design is elaborated.
+            Warning_Msg_Sem
+              (Warnid_Binding, +Lib_Unit,
+               "%n is ignored by this back-end", +Lib_Unit);
          when others =>
             Error_Kind ("translate", Lib_Unit);
       end case;
