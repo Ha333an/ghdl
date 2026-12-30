@@ -2186,7 +2186,29 @@ package body Trans.Chap9 is
                   end if;
                end if;
 
-               if Chap4.Has_Direct_Driver (Base) then
+               if Get_Kind (Base) = Iir_Kind_Signal_Declaration
+                 and then Get_Info (Base).Signal_Bulk /= Null_Var
+               then
+                  --  EXPERIMENT: register the values of the driver.
+                  declare
+                     Assoc : O_Assoc_List;
+                  begin
+                     --  Evaluate the name, for its bound checks.
+                     Chap6.Translate_Direct_Driver (Sig, Sig_Node, Drv_Node);
+                     Sig_Node := Stabilize (Sig_Node);
+
+                     Drv_Node := Chap6.Get_Signal_Direct_Driver (Base);
+                     Start_Association (Assoc, Ghdl_Bulk_Driver);
+                     New_Association
+                       (Assoc, New_Value
+                          (Get_Var (Get_Info (Base).Signal_Bulk)));
+                     New_Association
+                       (Assoc, New_Convert_Ov
+                          (M2Addr (Chap3.Get_Composite_Base (Drv_Node)),
+                           Ghdl_Ptr_Type));
+                     New_Procedure_Call (Assoc);
+                  end;
+               elsif Chap4.Has_Direct_Driver (Base) then
                   --  Signal has a direct driver.
                   Chap6.Translate_Direct_Driver (Sig, Sig_Node, Drv_Node);
                   Gen_Register_Direct_Driver

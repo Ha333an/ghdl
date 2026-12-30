@@ -1786,6 +1786,38 @@ package body Translation is
         (Interfaces, Param, Wki_Sig, Ghdl_Signal_Ptr);
       Finish_Subprogram_Decl (Interfaces, Ghdl_Signal_Direct_Assign);
 
+      --  EXPERIMENT: bulk signals.
+      Start_Function_Decl
+        (Interfaces, Get_Identifier ("__ghdl_bulk_create"),
+         O_Storage_External, Ghdl_Ptr_Type);
+      New_Interface_Decl (Interfaces, Param, Get_Identifier ("val"),
+                          Ghdl_Ptr_Type);
+      New_Interface_Decl (Interfaces, Param, Get_Identifier ("len"),
+                          Ghdl_Index_Type);
+      Finish_Subprogram_Decl (Interfaces, Ghdl_Bulk_Create);
+
+      Start_Procedure_Decl
+        (Interfaces, Get_Identifier ("__ghdl_bulk_driver"),
+         O_Storage_External);
+      New_Interface_Decl (Interfaces, Param, Get_Identifier ("sig"),
+                          Ghdl_Ptr_Type);
+      New_Interface_Decl (Interfaces, Param, Get_Identifier ("drv"),
+                          Ghdl_Ptr_Type);
+      Finish_Subprogram_Decl (Interfaces, Ghdl_Bulk_Driver);
+
+      Start_Procedure_Decl
+        (Interfaces, Get_Identifier ("__ghdl_bulk_assign"),
+         O_Storage_External);
+      New_Interface_Decl (Interfaces, Param, Get_Identifier ("sig"),
+                          Ghdl_Ptr_Type);
+      New_Interface_Decl (Interfaces, Param, Get_Identifier ("drv"),
+                          Ghdl_Ptr_Type);
+      New_Interface_Decl (Interfaces, Param, Get_Identifier ("val"),
+                          Ghdl_Ptr_Type);
+      New_Interface_Decl (Interfaces, Param, Get_Identifier ("len"),
+                          Ghdl_Index_Type);
+      Finish_Subprogram_Decl (Interfaces, Ghdl_Bulk_Assign);
+
       declare
          procedure Create_Signal_Conversion (Name : String; Res : out O_Dnode)
          is

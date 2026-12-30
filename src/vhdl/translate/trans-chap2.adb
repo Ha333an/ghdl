@@ -1454,6 +1454,7 @@ package body Trans.Chap2 is
                Signal_Valp => Instantiate_Var (Src.Signal_Valp),
                Signal_Sig => Instantiate_Var (Src.Signal_Sig),
                Signal_Driver => Null_Var,
+               Signal_Bulk => Null_Var,
                Signal_Rti => Src.Signal_Rti,
                Signal_Function => O_Dnode_Null);
          when Kind_Subprg =>

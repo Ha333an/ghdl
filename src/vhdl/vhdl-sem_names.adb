@@ -5312,6 +5312,7 @@ package body Vhdl.Sem_Names is
 
       case Iir_Kinds_External_Name (Get_Kind (Name)) is
          when Iir_Kind_External_Signal_Name =>
+            Has_External_Signal_Name := True;
             Sem_Types.Set_Type_Has_Signal (Atype);
             --  By default.
             Set_Has_Active_Flag (Name, True);

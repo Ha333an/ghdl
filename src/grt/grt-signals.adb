@@ -34,6 +34,8 @@ with Grt.Astdio;
 with Grt.Stdio;
 with Grt.Threads; use Grt.Threads;
 
+with Grt.Bulk;
+
 package body Grt.Signals is
    procedure Free is new Ada.Unchecked_Deallocation
      (Object => Transaction, Name => Transaction_Acc);
@@ -2413,6 +2415,9 @@ package body Grt.Signals is
       if Signal_Active_Chain.Link /= null then
          return Current_Time;
       end if;
+      if Grt.Bulk.Has_Pending then
+         return Current_Time;
+      end if;
       if Override_Present then
          return Current_Time;
       end if;
@@ -4223,6 +4228,10 @@ package body Grt.Signals is
             end loop;
          end;
          Override_Present := False;
+      end if;
+
+      if Grt.Bulk.Has_Pending then
+         Grt.Bulk.Update;
       end if;
 
       --  For each active signal.

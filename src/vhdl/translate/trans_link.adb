@@ -29,6 +29,7 @@ with Grt.Processes;
 with Grt.Rtis;
 with Grt.Files_Lib;
 with Grt.Signals;
+with Grt.Bulk;
 with Grt.Vhdl_Types; use Grt.Vhdl_Types;
 with Grt.Images;
 with Grt.Values;
@@ -228,6 +229,9 @@ package body Trans_Link is
 
       Def (Trans_Decls.Ghdl_Signal_Direct_Assign,
            Grt.Signals.Ghdl_Signal_Direct_Assign'Address);
+      Def (Trans_Decls.Ghdl_Bulk_Create, Grt.Bulk.Ghdl_Bulk_Create'Address);
+      Def (Trans_Decls.Ghdl_Bulk_Driver, Grt.Bulk.Ghdl_Bulk_Driver'Address);
+      Def (Trans_Decls.Ghdl_Bulk_Assign, Grt.Bulk.Ghdl_Bulk_Assign'Address);
 
       Def (Trans_Decls.Ghdl_Signal_Release_Eff,
            Grt.Signals.Ghdl_Signal_Release_Eff'Address);

@@ -60,6 +60,8 @@ with Trans.Coverage;
 with Grt.Types; use Grt.Types;
 with Grt.Processes;
 with Grt.Signals;
+with Grt.Bulk;
+with Grt.Errors;
 with Grt.Stdio;
 with Grt.Backtraces.Jit;
 with Grt.Rtis_Addr;
@@ -909,6 +911,22 @@ package body Simul.Vhdl_Compile is
       Sig := Get_Var_Mem (Mem, Sig_Info.Signal_Sig);
       Val := Get_Var_Mem (Mem, Sig_Info.Signal_Val);
 
+      if Sig_Info.Signal_Bulk /= Null_Var then
+         --  EXPERIMENT: one object for the whole signal; E.Sig is its
+         --  address.
+         if Is_Complex_Type (Tinfo) then
+            Write_Ptr (Val, E.Val);
+         else
+            Elab.Vhdl_Objtypes.Copy_Memory (Val, E.Val, Src.Typ.Sz);
+            E.Val := Val;
+         end if;
+         E.Sig := To_Memory_Ptr
+           (Grt.Bulk.Ghdl_Bulk_Create (To_Address (E.Val),
+                                       Grt.Types.Ghdl_Index_Type (Src.Typ.Sz)));
+         Write_Ptr (Get_Var_Mem (Mem, Sig_Info.Signal_Bulk), E.Sig);
+         return;
+      end if;
+
       if Is_Unbounded_Type (Tinfo) then
          --  _SIG is BASEP+BOUNDP, _VALP is pointer to BASEP+BOUNDP
          E.Sig := Alloc_Mem (Size_Type (Src.Typ.W) * Vhdl_Simul.Sig_Size);
@@ -967,6 +985,17 @@ package body Simul.Vhdl_Compile is
 
       if Info.Alias_Direct then
          return;
+      end if;
+
+      if Obj.Kind = Value_Signal
+        and then Get_Kind (Signals_Table.Table (Obj.S).Decl)
+                   = Iir_Kind_Signal_Declaration
+        and then Get_Info (Signals_Table.Table (Obj.S).Decl).Signal_Bulk
+                   /= Null_Var
+      then
+         --  EXPERIMENT: only an external name can refer to a bulk signal.
+         Error_Msg_Elab ("external name of a bulk signal is not supported");
+         Grt.Errors.Fatal_Error;
       end if;
 
       for Mode in Mode_Value .. Info.Alias_Kind loop
@@ -1995,7 +2024,15 @@ package body Simul.Vhdl_Compile is
                Se : Signal_Entry renames Signals_Table.Table (Sig.Val.S);
                S : constant Memory_Ptr := Sig_Index (Se.Sig, Off.Net_Off);
             begin
-               if Trans.Chap4.Has_Direct_Driver (Base_Name) then
+               if Get_Kind (Base_Name) = Iir_Kind_Signal_Declaration
+                 and then Get_Info (Base_Name).Signal_Bulk /= Null_Var
+               then
+                  --  EXPERIMENT: register the values of the driver.
+                  if Ddrv.Var /= Null_Var then
+                     Grt.Bulk.Ghdl_Bulk_Driver
+                       (To_Address (Se.Sig), To_Address (Ddrv_Mem));
+                  end if;
+               elsif Trans.Chap4.Has_Direct_Driver (Base_Name) then
                   Ddrv_Addr := Get_Var_Mem
                     (Processes_State (I).Mem,
                      Get_Info (Base_Name).Signal_Driver);

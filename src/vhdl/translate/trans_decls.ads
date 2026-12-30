@@ -80,6 +80,10 @@ package Trans_Decls is
 
    Ghdl_Signal_Direct_Assign : O_Dnode;
 
+   Ghdl_Bulk_Create : O_Dnode;
+   Ghdl_Bulk_Driver : O_Dnode;
+   Ghdl_Bulk_Assign : O_Dnode;
+
    Ghdl_Signal_Simple_Assign_Error : O_Dnode;
    Ghdl_Signal_Start_Assign_Error : O_Dnode;
    Ghdl_Signal_Next_Assign_Error : O_Dnode;

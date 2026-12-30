@@ -31,6 +31,7 @@ with Trans.Chap14;
 with Trans.Rtis;
 with Trans.Helpers2; use Trans.Helpers2;
 with Trans_Decls; use Trans_Decls;
+with Trans_Bulk;
 with Trans.Foreach_Non_Composite;
 
 package body Trans.Chap4 is
@@ -229,6 +230,13 @@ package body Trans.Chap4 is
          Info.Signal_Val := Create_Var
            (Create_Var_Identifier (Decl, "_VAL", 0),
             Get_Object_Type (Type_Info, Mode_Value));
+      end if;
+
+      if Trans_Bulk.Is_Bulk_Signal (Decl) then
+         --  Not visible in the waveforms.
+         Info.Signal_Bulk := Create_Var
+           (Create_Var_Identifier (Decl, "_BULK", 0), Ghdl_Ptr_Type);
+         return;
       end if;
 
       case Get_Kind (Decl) is
@@ -1344,7 +1352,9 @@ package body Trans.Chap4 is
          else
             Chap6.Translate_Signal_Name (Decl, Name_Sig, Name_Val);
          end if;
-         Allocate_Complex_Object (Sig_Type, Alloc_System, Name_Sig);
+         if Has_Copy or else Get_Info (Decl).Signal_Bulk = Null_Var then
+            Allocate_Complex_Object (Sig_Type, Alloc_System, Name_Sig);
+         end if;
          if Name_Val /= Mnode_Null then
             Allocate_Complex_Object (Sig_Type, Alloc_System, Name_Val);
          end if;
@@ -1516,11 +1526,47 @@ package body Trans.Chap4 is
       end if;
    end Elab_Signal_Declaration_Object;
 
+   --  EXPERIMENT: initialize the values of a bulk signal and create its
+   --  object.
+   procedure Elab_Bulk_Signal (Decl : Iir)
+   is
+      Sig_Type : constant Iir := Get_Type (Decl);
+      Info : constant Signal_Info_Acc := Get_Info (Decl);
+      Type_Info : constant Type_Info_Acc := Get_Info (Sig_Type);
+      Value : constant Iir := Get_Default_Value (Decl);
+      Val : Mnode;
+      Assoc : O_Assoc_List;
+   begin
+      Open_Temp;
+      Val := Stabilize (Get_Var (Info.Signal_Val, Type_Info, Mode_Value));
+      if Value = Null_Iir then
+         Init_Object (Val, Sig_Type);
+      else
+         Chap3.Translate_Object_Copy
+           (Val, Chap7.Translate_Expression (Value, Sig_Type), Sig_Type);
+      end if;
+      Start_Association (Assoc, Ghdl_Bulk_Create);
+      New_Association
+        (Assoc, New_Convert_Ov (M2Addr (Chap3.Get_Composite_Base (Val)),
+                                Ghdl_Ptr_Type));
+      New_Association (Assoc, Chap3.Get_Object_Size (Val, Sig_Type));
+      New_Assign_Stmt (Get_Var (Info.Signal_Bulk), New_Function_Call (Assoc));
+      Close_Temp;
+
+      if Value /= Null_Iir then
+         Chap9.Destroy_Types (Value);
+      end if;
+   end Elab_Bulk_Signal;
+
    procedure Elab_Signal_Declaration
      (Decl : Iir; Parent : Iir; Check_Null : Boolean)
    is
    begin
       Elab_Signal_Declaration_Storage (Decl, False);
+      if Get_Info (Decl).Signal_Bulk /= Null_Var then
+         Elab_Bulk_Signal (Decl);
+         return;
+      end if;
       Elab_Signal_Declaration_Object (Decl, Parent, Check_Null);
    end Elab_Signal_Declaration;
 

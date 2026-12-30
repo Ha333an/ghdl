@@ -1388,7 +1388,15 @@ package body Trans.Chap6 is
                Name_Info : constant Ortho_Info_Acc := Get_Info (Name);
                Type_Info : constant Type_Info_Acc := Get_Info (Name_Type);
             begin
-               Sig := Get_Var (Name_Info.Signal_Sig, Type_Info, Mode_Signal);
+               if Get_Kind (Name) = Iir_Kind_Signal_Declaration
+                 and then Name_Info.Signal_Bulk /= Null_Var
+               then
+                  --  EXPERIMENT: the values instead of the signal.
+                  Sig := Get_Var (Name_Info.Signal_Val, Type_Info, Mode_Value);
+               else
+                  Sig := Get_Var
+                    (Name_Info.Signal_Sig, Type_Info, Mode_Signal);
+               end if;
                Drv := Get_Var (Name_Info.Signal_Driver, Type_Info, Mode_Value);
             end;
          when Iir_Kind_Object_Alias_Declaration =>

@@ -184,4 +184,6 @@ package Vhdl.Sem_Names is
 
    --  Emit an error for NAME that doesn't match its class CLASS_NAME.
    procedure Error_Class_Match (Name : Iir; Class_Name : String);
+   --  EXPERIMENT (issue 3458): set when an external signal name is analyzed.
+   Has_External_Signal_Name : Boolean := False;
 end Vhdl.Sem_Names;

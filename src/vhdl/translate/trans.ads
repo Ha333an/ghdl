@@ -1908,6 +1908,9 @@ package Trans is
             Signal_Sig      : Var_Type;
             --  Direct driver for signal (if any).
             Signal_Driver   : Var_Type := Null_Var;
+
+            --  EXPERIMENT: the single object of a bulk signal.
+            Signal_Bulk     : Var_Type := Null_Var;
             --  RTI constant for the object.
             Signal_Rti      : O_Dnode := O_Dnode_Null;
             --  Function to compute the value of object (used for implicit

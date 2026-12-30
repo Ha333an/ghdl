@@ -5211,6 +5211,43 @@ package body Trans.Chap8 is
       end if;
    end Translate_Waveform_Expression;
 
+   --  EXPERIMENT: assign (a part of) a bulk signal.  TARG is the value of
+   --  the target and DRV the value of its driver.
+   procedure Gen_Bulk_Assign (Info : Signal_Info_Acc;
+                              Targ : Mnode;
+                              Drv : Mnode;
+                              Targ_Type : Iir;
+                              Val : Mnode;
+                              We : Iir)
+   is
+      Is_Array : constant Boolean := Is_Composite (Get_Info (Targ_Type));
+      T, D : Mnode;
+      Len : O_Dnode;
+      Assoc : O_Assoc_List;
+   begin
+      Open_Temp;
+      T := Stabilize (Targ);
+      D := Stabilize (Drv);
+      Len := Create_Temp (Ghdl_Index_Type);
+      if Is_Array then
+         Chap3.Translate_Object_Copy (D, Val, Targ_Type);
+         New_Assign_Stmt
+           (New_Obj (Len), Chap3.Get_Object_Size (T, Targ_Type));
+         T := Chap3.Get_Composite_Base (T);
+         D := Chap3.Get_Composite_Base (D);
+      else
+         Chap7.Translate_Assign (D, M2E (Val), We, Targ_Type, We);
+         New_Assign_Stmt (New_Obj (Len), New_Lit (Ghdl_Index_1));
+      end if;
+      Start_Association (Assoc, Ghdl_Bulk_Assign);
+      New_Association (Assoc, New_Value (Get_Var (Info.Signal_Bulk)));
+      New_Association (Assoc, New_Convert_Ov (M2Addr (D), Ghdl_Ptr_Type));
+      New_Association (Assoc, New_Convert_Ov (M2Addr (T), Ghdl_Ptr_Type));
+      New_Association (Assoc, New_Obj_Value (Len));
+      New_Procedure_Call (Assoc);
+      Close_Temp;
+   end Gen_Bulk_Assign;
+
    procedure Translate_Direct_Signal_Assignment
      (Target : Iir; Targ : Mnode; Drv : Mnode; We : Iir)
    is
@@ -5228,6 +5265,17 @@ package body Trans.Chap8 is
          Chap3.Check_Composite_Match
            (Target_Type, Stable_Targ, Get_Type (We), Val, We);
       end if;
+      declare
+         Base : constant Iir := Get_Object_Prefix (Target);
+      begin
+         if Get_Kind (Base) = Iir_Kind_Signal_Declaration
+           and then Get_Info (Base).Signal_Bulk /= Null_Var
+         then
+            Gen_Bulk_Assign
+              (Get_Info (Base), Stable_Targ, Drv, Target_Type, Val, We);
+            return;
+         end if;
+      end;
       Arg := (Drv => Drv,
               Expr => Val,
               Expr_Node => We);
