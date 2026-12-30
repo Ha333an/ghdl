@@ -1002,6 +1002,27 @@ package body Translation is
    --  procedure NAME (res : ghdl_str_len_ptr_node;
    --                  val : VAL_TYPE;
    --                  ARG2_NAME : ARG2_TYPE);
+   --  procedure __ghdl_numeric_std_NAME
+   --    (res : ghdl_str_len_ptr;
+   --     l : __ghdl_ptr; l_len : ghdl_index_type;
+   --     r : __ghdl_ptr; r_len : ghdl_index_type);
+   procedure Create_Numeric_Std_Subprogram (Name : String;
+                                            Subprg : out O_Dnode)
+   is
+      Interfaces : O_Inter_List;
+      Param : O_Dnode;
+   begin
+      Start_Procedure_Decl
+        (Interfaces, Get_Identifier ("__ghdl_numeric_std_" & Name),
+         O_Storage_External);
+      New_Interface_Decl (Interfaces, Param, Wki_Res, Ghdl_Str_Len_Ptr_Node);
+      New_Interface_Decl (Interfaces, Param, Wki_Left, Ghdl_Ptr_Type);
+      New_Interface_Decl (Interfaces, Param, Wki_L_Len, Ghdl_Index_Type);
+      New_Interface_Decl (Interfaces, Param, Wki_Right, Ghdl_Ptr_Type);
+      New_Interface_Decl (Interfaces, Param, Wki_R_Len, Ghdl_Index_Type);
+      Finish_Subprogram_Decl (Interfaces, Subprg);
+   end Create_Numeric_Std_Subprogram;
+
    procedure Create_To_String_Subprogram (Name : String;
                                           Subprg : out O_Dnode;
                                           Val_Type : O_Tnode;
@@ -2168,6 +2189,9 @@ package body Translation is
         ("eq", Ghdl_Std_Ulogic_Array_Match_Eq);
       Create_Std_Ulogic_Array_Match_Subprogram
         ("ne", Ghdl_Std_Ulogic_Array_Match_Ne);
+
+      Create_Numeric_Std_Subprogram ("add_uns", Ghdl_Numeric_Std_Add_Uns);
+      Create_Numeric_Std_Subprogram ("add_sgn", Ghdl_Numeric_Std_Add_Sgn);
 
       --  Create To_String subprograms.
       Create_To_String_Subprogram
