@@ -21,6 +21,9 @@
 --  however invalidate any other reasons why the executable file might be
 --  covered by the GNU Public License.
 
+with System; use System;
+with Ada.Unchecked_Conversion;
+with Grt.Processes; use Grt.Processes;
 with Grt.Vhdl_Types; use Grt.Vhdl_Types;
 with Grt.Lib;
 with Grt.Errors; use Grt.Errors;
@@ -146,4 +149,46 @@ package body Grt.Std_Logic_1164 is
         (Not_Table (Std_Ulogic'Val
                       (Ghdl_Std_Ulogic_Array_Match_Eq (L, L_Len, R, R_Len))));
    end Ghdl_Std_Ulogic_Array_Match_Ne;
+   procedure Ghdl_Std_Logic_1164_Vector_Op (Res : Ghdl_Str_Len_Ptr;
+                                            L : Ghdl_Ptr;
+                                            R : Ghdl_Ptr;
+                                            Len : Ghdl_Index_Type;
+                                            Op : Ghdl_I32)
+   is
+      type Element_Array is array (Ghdl_Index_Type) of Std_Ulogic;
+      type Element_Array_Acc is access Element_Array;
+      function To_Element_Array_Acc is new Ada.Unchecked_Conversion
+        (Address, Element_Array_Acc);
+      function To_Address is new Ada.Unchecked_Conversion (Ghdl_Ptr, Address);
+
+      Lv : constant Element_Array_Acc := To_Element_Array_Acc (To_Address (L));
+      Rv : constant Element_Array_Acc := To_Element_Array_Acc (To_Address (R));
+      V : constant Element_Array_Acc :=
+        To_Element_Array_Acc (Ghdl_Stack2_Allocate (Len));
+
+      procedure Apply (Table : Stdlogic_Table_2d; Negate : Boolean) is
+      begin
+         for I in 1 .. Len loop
+            V (I - 1) := Table (Lv (I - 1), Rv (I - 1));
+            if Negate then
+               V (I - 1) := Not_Table (V (I - 1));
+            end if;
+         end loop;
+      end Apply;
+   begin
+      Res.Len := Len;
+      Res.Str := To_Ghdl_C_String (V.all'Address);
+      case Op is
+         when 0 | 1 =>
+            Apply (And_Table, Op = 1);
+         when 2 | 3 =>
+            Apply (Or_Table, Op = 3);
+         when 4 | 5 =>
+            Apply (Xor_Table, Op = 5);
+         when others =>
+            for I in 1 .. Len loop
+               V (I - 1) := Not_Table (Lv (I - 1));
+            end loop;
+      end case;
+   end Ghdl_Std_Logic_1164_Vector_Op;
 end Grt.Std_Logic_1164;

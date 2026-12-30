@@ -487,10 +487,10 @@ package body Trans_Link is
       Def (Trans_Decls.Ghdl_Std_Ulogic_Array_Match_Ne,
            Grt.Std_Logic_1164.Ghdl_Std_Ulogic_Array_Match_Ne'Address);
 
-      Def (Trans_Decls.Ghdl_Numeric_Std_Add_Uns,
-           Grt.Numeric_Std.Ghdl_Numeric_Std_Add_Uns'Address);
-      Def (Trans_Decls.Ghdl_Numeric_Std_Add_Sgn,
-           Grt.Numeric_Std.Ghdl_Numeric_Std_Add_Sgn'Address);
+      Def (Trans_Decls.Ghdl_Numeric_Std_Add_Sub,
+           Grt.Numeric_Std.Ghdl_Numeric_Std_Add_Sub'Address);
+      Def (Trans_Decls.Ghdl_Std_Logic_1164_Vector_Op,
+           Grt.Std_Logic_1164.Ghdl_Std_Logic_1164_Vector_Op'Address);
 
       Def (Trans_Decls.Ghdl_To_String_I32,
            Grt.Images.Ghdl_To_String_I32'Address);

@@ -1,5 +1,6 @@
---  "+" of ieee.numeric_std on two vectors is computed by the run-time: check
---  values, bounds and metavalues against the operator written in VHDL.
+--  "+" and "-" of ieee.numeric_std and the logical operators on two vectors of
+--  ieee.std_logic_1164 are computed by the run-time: check values, bounds and
+--  metavalues against references written in VHDL.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -8,12 +9,18 @@ entity repro is
 end;
 
 architecture behav of repro is
-  function add (l, r : std_logic_vector; sgn : boolean)
+  function add (l, r : std_logic_vector; sgn, minus : boolean)
     return std_logic_vector is
   begin
     if sgn then
+      if minus then
+        return std_logic_vector (signed (l) - signed (r));
+      end if;
       return std_logic_vector (signed (l) + signed (r));
     else
+      if minus then
+        return std_logic_vector (unsigned (l) - unsigned (r));
+      end if;
       return std_logic_vector (unsigned (l) + unsigned (r));
     end if;
   end;
@@ -52,9 +59,9 @@ begin
       return res;
     end;
 
-    procedure check (l, r : std_logic_vector; sgn : boolean)
+    procedure check (l, r : std_logic_vector; sgn, minus : boolean)
     is
-      constant res : std_logic_vector := add (l, r, sgn);
+      constant res : std_logic_vector := add (l, r, sgn, minus);
       variable size, c, a, b : natural := 0;
       variable bad : boolean := false;
       variable e : std_logic_vector (res'length - 1 downto 0);
@@ -91,6 +98,12 @@ begin
       for i in 0 to size - 1 loop
         a := bit_of (xl, i);
         b := bit_of (xr, i);
+        if minus then
+          b := 1 - b;
+          if i = 0 then
+            c := 2;
+          end if;
+        end if;
         c := c / 2 + a + b;
         if c mod 2 = 1 then
           e (i) := '1';
@@ -104,13 +117,62 @@ begin
       assert res = e report "bad value" severity failure;
     end;
 
+    --  The operators on vectors, with those on elements as reference.
+    procedure check_logic (l, r : std_logic_vector)
+    is
+      constant len : natural := l'length;
+      alias xl : std_logic_vector (1 to len) is l;
+      alias xr : std_logic_vector (1 to len) is r;
+
+      procedure same (res : std_logic_vector; op : natural) is
+        variable e : std_logic;
+      begin
+        assert res'length = len and res'left = 1 and res'right = len
+          and res'ascending
+          report "bad logic bounds" severity failure;
+        for i in 1 to len loop
+          case op is
+            when 0 => e := xl (i) and xr (i);
+            when 1 => e := xl (i) nand xr (i);
+            when 2 => e := xl (i) or xr (i);
+            when 3 => e := xl (i) nor xr (i);
+            when 4 => e := xl (i) xor xr (i);
+            when 5 => e := xl (i) xnor xr (i);
+            when others => e := not xl (i);
+          end case;
+          assert res (i) = e report "bad logic value" severity failure;
+        end loop;
+      end;
+    begin
+      same (l and r, 0);
+      same (l nand r, 1);
+      same (l or r, 2);
+      same (l nor r, 3);
+      same (l xor r, 4);
+      same (l xnor r, 5);
+      same (not l, 6);
+      same ("not" (l => l), 6);
+      same ("xor" (r => r, l => l), 4);
+    end;
+
+    variable n : natural;
+    --  All the pairs of values.
+    variable p, q : std_logic_vector (0 to 80);
     variable acc : unsigned (31 downto 0) := (others => '0');
     variable wide : unsigned (100000 downto 0) := (others => '1');
     variable one : unsigned (100000 downto 0) := (others => '0');
   begin
+    for i in 0 to 80 loop
+      p (i) := std_logic'val (i / 9);
+      q (i) := std_logic'val (i mod 9);
+    end loop;
+    check_logic (p, q);
+
     for i in 1 to 3000 loop
       check (vec (rand (70), rand (4) = 0), vec (rand (70), rand (4) = 0),
-             rand (2) = 0);
+             rand (2) = 0, rand (2) = 0);
+      n := rand (70);
+      check_logic (vec (n, true), vec (n, true));
     end loop;
 
     --  Many calls and very wide operands.
@@ -123,6 +185,11 @@ begin
       wide := wide + one;
     end loop;
     assert wide = 99 report "bad wide sum" severity failure;
+    for i in 1 to 100 loop
+      wide := wide - one;
+    end loop;
+    assert wide = unsigned'(100000 downto 0 => '1')
+      report "bad wide difference" severity failure;
 
     wait for 1 ns;
     assert s2 = x"01" report "bad s2" severity failure;

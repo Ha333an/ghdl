@@ -272,8 +272,8 @@ package Trans_Decls is
    Ghdl_Std_Ulogic_To_Boolean_Array : O_Dnode;
 
    --  For std_logic_1164 (vhdl 2008).
-   Ghdl_Numeric_Std_Add_Uns : O_Dnode;
-   Ghdl_Numeric_Std_Add_Sgn : O_Dnode;
+   Ghdl_Numeric_Std_Add_Sub : O_Dnode;
+   Ghdl_Std_Logic_1164_Vector_Op : O_Dnode;
 
    Ghdl_Std_Ulogic_Match_Eq : O_Dnode;
    Ghdl_Std_Ulogic_Match_Ne : O_Dnode;

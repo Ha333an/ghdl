@@ -23,21 +23,17 @@
 with Grt.Types; use Grt.Types;
 
 package Grt.Numeric_Std is
-   --  "+" of two unsigned or two signed vectors, with the same result as the
-   --  body in ieee.numeric_std.  The elements are std_ulogic, the leftmost
-   --  first.  The result is allocated on the secondary stack; it is a null
-   --  array if one operand is null.
-   procedure Ghdl_Numeric_Std_Add_Uns (Res : Ghdl_Str_Len_Ptr;
+   --  "+" or "-" of two unsigned or two signed vectors, with the same result
+   --  as the body in ieee.numeric_std.  The elements are std_ulogic, the
+   --  leftmost first.  The result is allocated on the secondary stack; it is
+   --  a null array if one operand is null.
+   --  OP: 0: unsigned "+", 1: signed "+", 2: unsigned "-", 3: signed "-".
+   procedure Ghdl_Numeric_Std_Add_Sub (Res : Ghdl_Str_Len_Ptr;
                                        L : Ghdl_Ptr;
                                        L_Len : Ghdl_Index_Type;
                                        R : Ghdl_Ptr;
-                                       R_Len : Ghdl_Index_Type);
-   procedure Ghdl_Numeric_Std_Add_Sgn (Res : Ghdl_Str_Len_Ptr;
-                                       L : Ghdl_Ptr;
-                                       L_Len : Ghdl_Index_Type;
-                                       R : Ghdl_Ptr;
-                                       R_Len : Ghdl_Index_Type);
+                                       R_Len : Ghdl_Index_Type;
+                                       Op : Ghdl_I32);
 private
-   pragma Export (C, Ghdl_Numeric_Std_Add_Uns, "__ghdl_numeric_std_add_uns");
-   pragma Export (C, Ghdl_Numeric_Std_Add_Sgn, "__ghdl_numeric_std_add_sgn");
+   pragma Export (C, Ghdl_Numeric_Std_Add_Sub, "__ghdl_numeric_std_add_sub");
 end Grt.Numeric_Std;

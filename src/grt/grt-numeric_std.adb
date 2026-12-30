@@ -58,7 +58,8 @@ package body Grt.Numeric_Std is
                   L_Len : Ghdl_Index_Type;
                   R : Element_Array_Acc;
                   R_Len : Ghdl_Index_Type;
-                  Is_Signed : Boolean)
+                  Is_Signed : Boolean;
+                  Is_Sub : Boolean)
    is
       Len : Ghdl_Index_Type;
       V : Element_Array_Acc;
@@ -94,32 +95,28 @@ package body Grt.Numeric_Std is
       end if;
 
       --  Add from the rightmost bit; I is its distance from the right.
-      Sum := 0;
+      --  L - R is L + not R with a carry in.
+      Sum := (if Is_Sub then 2 else 0);
       for I in 1 .. Len loop
          A := (if I <= L_Len then To_Bit (L (L_Len - I)) else L_Ext);
          B := (if I <= R_Len then To_Bit (R (R_Len - I)) else R_Ext);
+         if Is_Sub then
+            B := 1 - B;
+         end if;
          Sum := Sum / 2 + Natural (A) + Natural (B);
          V (Len - I) := Pos_0 + Ghdl_E8 (Sum mod 2);
       end loop;
    end Add;
 
-   procedure Ghdl_Numeric_Std_Add_Uns (Res : Ghdl_Str_Len_Ptr;
+   procedure Ghdl_Numeric_Std_Add_Sub (Res : Ghdl_Str_Len_Ptr;
                                        L : Ghdl_Ptr;
                                        L_Len : Ghdl_Index_Type;
                                        R : Ghdl_Ptr;
-                                       R_Len : Ghdl_Index_Type) is
+                                       R_Len : Ghdl_Index_Type;
+                                       Op : Ghdl_I32) is
    begin
       Add (Res, To_Element_Array_Acc (To_Address (L)), L_Len,
-           To_Element_Array_Acc (To_Address (R)), R_Len, False);
-   end Ghdl_Numeric_Std_Add_Uns;
-
-   procedure Ghdl_Numeric_Std_Add_Sgn (Res : Ghdl_Str_Len_Ptr;
-                                       L : Ghdl_Ptr;
-                                       L_Len : Ghdl_Index_Type;
-                                       R : Ghdl_Ptr;
-                                       R_Len : Ghdl_Index_Type) is
-   begin
-      Add (Res, To_Element_Array_Acc (To_Address (L)), L_Len,
-           To_Element_Array_Acc (To_Address (R)), R_Len, True);
-   end Ghdl_Numeric_Std_Add_Sgn;
+           To_Element_Array_Acc (To_Address (R)), R_Len,
+           Op = 1 or Op = 3, Op >= 2);
+   end Ghdl_Numeric_Std_Add_Sub;
 end Grt.Numeric_Std;

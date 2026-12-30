@@ -56,7 +56,7 @@ package Grt.Std_Logic_1164 is
 
    And_Table : constant Stdlogic_Table_2d :=
      --UX01ZWLH-
-     ("UU0UUU0UX",  -- U
+     ("UU0UUU0UU",  -- U
       "UX0XXX0XX",  -- X
       "000000000",  -- 0
       "UX01XX01X",  -- 1
@@ -111,7 +111,17 @@ package Grt.Std_Logic_1164 is
                                             R_Len : Ghdl_Index_Type)
                                            return Ghdl_I32;
 
+   --  Logical operator of ieee.std_logic_1164 on two vectors of LEN elements,
+   --  or on L for "not".  The result is allocated on the secondary stack.
+   --  OP: 0: and, 1: nand, 2: or, 3: nor, 4: xor, 5: xnor, 6: not.
+   procedure Ghdl_Std_Logic_1164_Vector_Op (Res : Ghdl_Str_Len_Ptr;
+                                            L : Ghdl_Ptr;
+                                            R : Ghdl_Ptr;
+                                            Len : Ghdl_Index_Type;
+                                            Op : Ghdl_I32);
 private
+   pragma Export (C, Ghdl_Std_Logic_1164_Vector_Op,
+                  "__ghdl_std_logic_1164_vector_op");
    pragma Export (C, Ghdl_Std_Ulogic_Match_Eq, "__ghdl_std_ulogic_match_eq");
    pragma Export (C, Ghdl_Std_Ulogic_Match_Ne, "__ghdl_std_ulogic_match_ne");
    pragma Export (C, Ghdl_Std_Ulogic_Match_Lt, "__ghdl_std_ulogic_match_lt");

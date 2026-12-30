@@ -846,28 +846,55 @@ package body Trans.Chap7 is
         (Res, Get_Return_Type (Imp), Res_Type, Mode_Value, Left);
    end Translate_Operator_Function_Call;
 
-   --  Return the run-time routine which computes the same as the function
-   --  IMP of ieee.numeric_std, or O_Dnode_Null if there is none.
-   function Get_Native_Function (Imp : Iir) return O_Dnode is
+   --  The functions of the ieee libraries computed by the run-time.  Keep
+   --  the order: it gives the operation code passed to the routine.
+   type Native_Operator is
+     (Native_None,
+      Numeric_Add_Uns, Numeric_Add_Sgn, Numeric_Sub_Uns, Numeric_Sub_Sgn,
+      Vector_And, Vector_Nand, Vector_Or, Vector_Nor, Vector_Xor,
+      Vector_Xnor, Vector_Not);
+   subtype Numeric_Operator is Native_Operator
+     range Numeric_Add_Uns .. Numeric_Sub_Sgn;
+
+   function Get_Native_Operator (Imp : Iir) return Native_Operator is
    begin
       --  Not an interface function (generic).
       if Get_Kind (Imp) /= Iir_Kind_Function_Declaration then
-         return O_Dnode_Null;
+         return Native_None;
       end if;
       case Get_Implicit_Definition (Imp) is
          when Iir_Predefined_Ieee_Numeric_Std_Add_Uns_Uns =>
-            return Ghdl_Numeric_Std_Add_Uns;
+            return Numeric_Add_Uns;
          when Iir_Predefined_Ieee_Numeric_Std_Add_Sgn_Sgn =>
-            return Ghdl_Numeric_Std_Add_Sgn;
+            return Numeric_Add_Sgn;
+         when Iir_Predefined_Ieee_Numeric_Std_Sub_Uns_Uns =>
+            return Numeric_Sub_Uns;
+         when Iir_Predefined_Ieee_Numeric_Std_Sub_Sgn_Sgn =>
+            return Numeric_Sub_Sgn;
+         when Iir_Predefined_Ieee_1164_Vector_And =>
+            return Vector_And;
+         when Iir_Predefined_Ieee_1164_Vector_Nand =>
+            return Vector_Nand;
+         when Iir_Predefined_Ieee_1164_Vector_Or =>
+            return Vector_Or;
+         when Iir_Predefined_Ieee_1164_Vector_Nor =>
+            return Vector_Nor;
+         when Iir_Predefined_Ieee_1164_Vector_Xor =>
+            return Vector_Xor;
+         when Iir_Predefined_Ieee_1164_Vector_Xnor =>
+            return Vector_Xnor;
+         when Iir_Predefined_Ieee_1164_Vector_Not =>
+            return Vector_Not;
          when others =>
-            return O_Dnode_Null;
+            return Native_None;
       end case;
-   end Get_Native_Function;
+   end Get_Native_Operator;
 
-   --  Call the run-time routine SUBPRG instead of the dyadic numeric_std
-   --  function IMP.  The result range is (length - 1 downto 0), or
-   --  (0 downto 1) for a null array.
-   function Translate_Native_Function (Subprg : O_Dnode;
+   --  Call the run-time instead of the ieee function IMP, whose operation is
+   --  OP.  RIGHT is Null_Iir for "not".  The result range is
+   --  (length - 1 downto 0), or (0 downto 1) for a null array, for
+   --  numeric_std, and (1 to length) for std_logic_1164.
+   function Translate_Native_Operator (Op : Native_Operator;
                                        Imp : Iir;
                                        Left, Right : Iir;
                                        Res_Type : Iir)
@@ -879,46 +906,98 @@ package body Trans.Chap7 is
       Arg_Info : constant Type_Info_Acc := Get_Info (Arg_Type);
       Res_Info : constant Type_Info_Acc := Get_Info (Ret_Type);
       L, R, Str_Len, Bnd, Rng, Res : Mnode;
-      Len : O_Dnode;
-      If_Blk : O_If_Block;
+      L_Len, R_Len, Len : O_Dnode;
+      --  True if the library function fails for some lengths.
+      Has_Length_Check : constant Boolean :=
+        Op in Vector_And .. Vector_Xnor;
+      If_Len, If_Null : O_If_Block;
       Assoc : O_Assoc_List;
 
-      procedure New_Array_Association (Arr : Mnode) is
+      procedure Translate_Operand
+        (Expr : Iir; Arr : out Mnode; Length : out O_Dnode) is
+      begin
+         Arr := Stabilize (E2M (Translate_Expression (Expr, Arg_Type),
+                                Arg_Info, Mode_Value));
+         Length := Create_Temp_Init
+           (Ghdl_Index_Type,
+            M2E (Chap3.Range_To_Length
+                   (Chap3.Get_Array_Range (Arr, Arg_Type, 1))));
+      end Translate_Operand;
+
+      procedure New_Base_Association (Arr : Mnode) is
       begin
          New_Association
            (Assoc, New_Convert_Ov (M2Addr (Chap3.Get_Composite_Base (Arr)),
                                    Ghdl_Ptr_Type));
-         New_Association
-           (Assoc, M2E (Chap3.Range_To_Length
-                          (Chap3.Get_Array_Range (Arr, Arg_Type, 1))));
-      end New_Array_Association;
+      end New_Base_Association;
 
       procedure Set_Range (Left, Right : O_Enode) is
       begin
          New_Assign_Stmt (M2Lv (Chap3.Range_To_Left (Rng)), Left);
          New_Assign_Stmt (M2Lv (Chap3.Range_To_Right (Rng)), Right);
       end Set_Range;
-   begin
-      L := Stabilize (E2M (Translate_Expression (Left, Arg_Type),
-                           Arg_Info, Mode_Value));
-      R := Stabilize (E2M (Translate_Expression (Right, Arg_Type),
-                           Arg_Info, Mode_Value));
 
+      function Int_Lit (V : Integer_64) return O_Enode is
+      begin
+         return New_Lit (New_Signed_Literal (Std_Integer_Otype, V));
+      end Int_Lit;
+
+      function Len_To_Int return O_Enode is
+      begin
+         return New_Convert_Ov (New_Obj_Value (Len), Std_Integer_Otype);
+      end Len_To_Int;
+   begin
+      Translate_Operand (Left, L, L_Len);
+      if Right /= Null_Iir then
+         Translate_Operand (Right, R, R_Len);
+      else
+         R := L;
+         R_Len := L_Len;
+      end if;
+
+      --  All the temporaries are declared before the 'if' statements.
       Str_Len := Dv2M (Create_Temp (Ghdl_Str_Len_Type_Node),
                        null, Mode_Value,
                        Ghdl_Str_Len_Type_Node, Ghdl_Str_Len_Ptr_Node);
-      Create_Temp_Stack2_Mark;
-      Start_Association (Assoc, Subprg);
-      New_Association (Assoc, M2Addr (Str_Len));
-      New_Array_Association (L);
-      New_Array_Association (R);
-      New_Procedure_Call (Assoc);
-
-      --  Build the fat pointer of the result.
       Res := Create_Temp (Res_Info);
       Bnd := Dv2M (Create_Temp (Res_Info.B.Bounds_Type),
                    null, Mode_Value,
                    Res_Info.B.Bounds_Type, Res_Info.B.Bounds_Ptr_Type);
+      Rng := Stabilize (Chap3.Bounds_To_Range (Bnd, Ret_Type, 1));
+      Len := Create_Temp (Ghdl_Index_Type);
+      Create_Temp_Stack2_Mark;
+
+      --  The logical operators fail if the lengths differ: the library
+      --  function is then called, for its message.
+      if Has_Length_Check then
+         Start_If_Stmt (If_Len, New_Compare_Op (ON_Eq, New_Obj_Value (L_Len),
+                                                New_Obj_Value (R_Len),
+                                                Ghdl_Bool_Type));
+      end if;
+
+      if Op in Numeric_Operator then
+         Start_Association (Assoc, Ghdl_Numeric_Std_Add_Sub);
+      else
+         Start_Association (Assoc, Ghdl_Std_Logic_1164_Vector_Op);
+      end if;
+      New_Association (Assoc, M2Addr (Str_Len));
+      New_Base_Association (L);
+      if Op in Numeric_Operator then
+         New_Association (Assoc, New_Obj_Value (L_Len));
+      end if;
+      New_Base_Association (R);
+      New_Association (Assoc, New_Obj_Value (R_Len));
+      New_Association
+        (Assoc, New_Lit (New_Signed_Literal
+                           (Ghdl_I32_Type,
+                            Integer_64 (Native_Operator'Pos (Op)
+                                          - Native_Operator'Pos
+                                              ((if Op in Numeric_Operator
+                                                then Numeric_Add_Uns
+                                                else Vector_And))))));
+      New_Procedure_Call (Assoc);
+
+      --  Build the fat pointer of the result.
       New_Assign_Stmt
         (M2Lp (Chap3.Get_Composite_Base (Res)),
          New_Convert_Ov
@@ -927,32 +1006,47 @@ package body Trans.Chap7 is
             Res_Info.B.Base_Ptr_Type (Mode_Value)));
       New_Assign_Stmt
         (M2Lp (Chap3.Get_Composite_Bounds (Res)), M2Addr (Bnd));
-
-      Len := Create_Temp_Init
-        (Ghdl_Index_Type,
+      New_Assign_Stmt
+        (New_Obj (Len),
          New_Value (New_Selected_Element (M2Lv (Str_Len),
                                           Ghdl_Str_Len_Type_Len_Field)));
-      Rng := Stabilize (Chap3.Bounds_To_Range (Bnd, Ret_Type, 1));
       New_Assign_Stmt (M2Lv (Chap3.Range_To_Length (Rng)),
                        New_Obj_Value (Len));
-      New_Assign_Stmt (M2Lv (Chap3.Range_To_Dir (Rng)),
-                       New_Lit (Ghdl_Dir_Downto_Node));
-      Start_If_Stmt (If_Blk, New_Compare_Op (ON_Eq, New_Obj_Value (Len),
-                                             New_Lit (Ghdl_Index_0),
-                                             Ghdl_Bool_Type));
-      Set_Range (New_Lit (New_Signed_Literal (Std_Integer_Otype, 0)),
-                 New_Lit (New_Signed_Literal (Std_Integer_Otype, 1)));
-      New_Else_Stmt (If_Blk);
-      Set_Range (New_Convert_Ov
-                   (New_Dyadic_Op (ON_Sub_Ov, New_Obj_Value (Len),
-                                   New_Lit (Ghdl_Index_1)),
-                    Std_Integer_Otype),
-                 New_Lit (New_Signed_Literal (Std_Integer_Otype, 0)));
-      Finish_If_Stmt (If_Blk);
+      if Op in Numeric_Operator then
+         New_Assign_Stmt (M2Lv (Chap3.Range_To_Dir (Rng)),
+                          New_Lit (Ghdl_Dir_Downto_Node));
+         Start_If_Stmt
+           (If_Null, New_Compare_Op (ON_Eq, New_Obj_Value (Len),
+                                     New_Lit (Ghdl_Index_0), Ghdl_Bool_Type));
+         Set_Range (Int_Lit (0), Int_Lit (1));
+         New_Else_Stmt (If_Null);
+         Set_Range (New_Dyadic_Op (ON_Sub_Ov, Len_To_Int, Int_Lit (1)),
+                    Int_Lit (0));
+         Finish_If_Stmt (If_Null);
+      else
+         New_Assign_Stmt (M2Lv (Chap3.Range_To_Dir (Rng)),
+                          New_Lit (Ghdl_Dir_To_Node));
+         Set_Range (Int_Lit (1), Len_To_Int);
+      end if;
+
+      if Has_Length_Check then
+         New_Else_Stmt (If_Len);
+         declare
+            Info : constant Subprg_Info_Acc := Get_Info (Imp);
+         begin
+            Start_Association (Assoc, Info.Subprg_Node);
+            New_Association (Assoc, M2E (Res));
+            Subprgs.Add_Subprg_Instance_Assoc (Assoc, Info.Subprg_Instance);
+            New_Association (Assoc, M2E (L));
+            New_Association (Assoc, M2E (R));
+            New_Procedure_Call (Assoc);
+         end;
+         Finish_If_Stmt (If_Len);
+      end if;
 
       return Translate_Implicit_Conv
         (M2E (Res), Get_Return_Type (Imp), Res_Type, Mode_Value, Left);
-   end Translate_Native_Function;
+   end Translate_Native_Operator;
 
    procedure Convert_Constrained_To_Unconstrained
      (Res : in out Mnode; Expr : Mnode)
@@ -5820,9 +5914,9 @@ package body Trans.Chap7 is
             if Is_Implicit_Subprogram (Imp) then
                return Translate_Predefined_Operator
                  (Expr, Get_Left (Expr), Get_Right (Expr), Res_Type);
-            elsif Get_Native_Function (Imp) /= O_Dnode_Null then
-               return Translate_Native_Function
-                 (Get_Native_Function (Imp), Imp,
+            elsif Get_Native_Operator (Imp) /= Native_None then
+               return Translate_Native_Operator
+                 (Get_Native_Operator (Imp), Imp,
                   Get_Left (Expr), Get_Right (Expr), Res_Type);
             else
                return Translate_Operator_Function_Call
@@ -5833,6 +5927,10 @@ package body Trans.Chap7 is
             if Is_Implicit_Subprogram (Imp) then
                return Translate_Predefined_Operator
                  (Expr, Get_Operand (Expr), Null_Iir, Res_Type);
+            elsif Get_Native_Operator (Imp) /= Native_None then
+               return Translate_Native_Operator
+                 (Get_Native_Operator (Imp), Imp,
+                  Get_Operand (Expr), Null_Iir, Res_Type);
             else
                return Translate_Operator_Function_Call
                  (Expr, Get_Operand (Expr), Null_Iir, Res_Type);
@@ -5867,16 +5965,26 @@ package body Trans.Chap7 is
                   Trans.Update_Node_Infos;
                   Assoc_Chain := Get_Parameter_Association_Chain (Expr);
                   --  "+" (L, R), unless an operand is associated by parts.
-                  if Get_Native_Function (Imp) /= O_Dnode_Null
+                  if Get_Native_Operator (Imp) /= Native_None
                     and then (Get_Kind (Assoc_Chain)
                                 = Iir_Kind_Association_Element_By_Expression)
-                    and then (Get_Kind (Get_Chain (Assoc_Chain))
-                                = Iir_Kind_Association_Element_By_Expression)
                   then
-                     return Translate_Native_Function
-                       (Get_Native_Function (Imp), Imp,
-                        Get_Actual (Assoc_Chain),
-                        Get_Actual (Get_Chain (Assoc_Chain)), Res_Type);
+                     declare
+                        Next : constant Iir := Get_Chain (Assoc_Chain);
+                     begin
+                        if Next = Null_Iir then
+                           return Translate_Native_Operator
+                             (Get_Native_Operator (Imp), Imp,
+                              Get_Actual (Assoc_Chain), Null_Iir, Res_Type);
+                        elsif Get_Kind (Next)
+                          = Iir_Kind_Association_Element_By_Expression
+                        then
+                           return Translate_Native_Operator
+                             (Get_Native_Operator (Imp), Imp,
+                              Get_Actual (Assoc_Chain), Get_Actual (Next),
+                              Res_Type);
+                        end if;
+                     end;
                   end if;
                   Res := Chap8.Translate_Subprogram_Call
                     (Expr, Assoc_Chain, Get_Method_Object (Expr));
